@@ -13,6 +13,7 @@ final class SheetDialog extends Dialog {
     private android.animation.ValueAnimator backdrop;
     private float dim;
     private boolean closing;
+    private boolean finishingLeave;
     private Runnable entrance;
     private boolean dragAllowed=true;
     private final SheetDrag drag=new SheetDrag();
@@ -86,6 +87,15 @@ final class SheetDialog extends Dialog {
     }
 
     private void leave(final boolean cancelled) {
+        if (android.os.Looper.myLooper() != android.os.Looper.getMainLooper()) {
+            new android.os.Handler(android.os.Looper.getMainLooper()).post(() -> leave(cancelled));
+            return;
+        }
+        if (finishingLeave) {
+            super.dismiss();
+            return;
+        }
+        if (!isShowing()) return;
         boolean finishing = owner instanceof android.app.Activity
                 && (((android.app.Activity)owner).isFinishing()
                 || ((android.app.Activity)owner).isDestroyed());
@@ -107,11 +117,20 @@ final class SheetDialog extends Dialog {
     }
 
     private void finishLeave(boolean cancelled) {
-        // Dialog.cancel() calls dismiss() virtually. Bypass our delayed path then.
         closing = false;
+        if (backdrop != null) { backdrop.cancel(); backdrop = null; }
         if (surface != null) surface.animate().withEndAction(null).cancel();
         surface = null;
-        if (cancelled) super.cancel(); else super.dismiss();
+        if (!isShowing()) return;
+        finishingLeave = true;
+        try {
+            if (cancelled) super.cancel(); else super.dismiss();
+        } catch (IllegalArgumentException detached) {
+            View decor = getWindow() == null ? null : getWindow().peekDecorView();
+            if (decor != null && decor.isAttachedToWindow()) throw detached;
+        } finally {
+            finishingLeave = false;
+        }
     }
 
     private void shade(float from, float to, long duration) {

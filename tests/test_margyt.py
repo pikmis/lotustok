@@ -355,17 +355,18 @@ class PngTest(unittest.TestCase):
             self.master = png.decode(handle.read())
 
     def test_the_master_is_what_it_claims(self):
-        self.assertEqual((self.master.width, self.master.height), (512, 512))
+        self.assertEqual((self.master.width, self.master.height), (192, 192))
 
-    def test_resizing_keeps_the_ground_mint(self):
-        """The corner is rounded away now, so the ground is read inside it."""
+    def test_resizing_keeps_the_lotustok_background(self):
+        """Check both the edge and the opaque background above the mark."""
         for size in (48, 56, 192):
             small = self.master.resized(size)
             self.assertEqual(small.width, size)
             at = ((size // 8) * size + size // 2) * 4
             self.assertEqual(tuple(small.pixels[at:at + 4]),
-                             (0x8D, 0xD1, 0xB0, 0xFF))
-            self.assertEqual(small.pixels[3], 0)   # and the corner is gone
+                             (255, 255, 255, 255))
+            self.assertEqual(tuple(small.pixels[:4]), (255, 255, 255, 255))
+            self.assertLess(min(small.pixels[0::4]), 200)
 
     def test_encode_decode_is_lossless(self):
         small = self.master.resized(32)
@@ -681,10 +682,10 @@ class IconTest(unittest.TestCase):
         for path, size in sizes_before.items():
             self.assertEqual(png.size_of(self.apk.read(path)), size)
             image = png.decode(self.apk.read(path))
-            # the ground rather than the corner: the master is rounded
+            # sample the background above the LotusTok mark
             at = ((image.height // 8) * image.width + image.width // 2) * 4
             self.assertEqual(tuple(image.pixels[at:at + 4]),
-                             (0x8D, 0xD1, 0xB0, 0xFF))
+                             (255, 255, 255, 255))
 
         # the adaptive icon still points where it did; its layers are ours now
         adaptive = Axml.parse(self.apk.read("res/mipmap-anydpi-v26/ic_app.xml"))
@@ -1247,8 +1248,9 @@ class ProfileVerificationSourceTest(unittest.TestCase):
 
     def test_switches_follow_the_card_so_on_is_never_white_on_white(self):
         switch = self._read("M3Switch.java")
-        self.assertIn("luma > 0.55f", switch)
-        self.assertIn("trackOn = 0xFF111111", switch)
+        self.assertIn("trackOn = NavBar.readable(", switch)
+        self.assertIn("surface, thumbOff, 3f)", switch)
+        self.assertIn("thumbOn = SettingsHome.readableOn(trackOn)", switch)
         self.assertNotIn("TRACK_ON", switch)
 
 

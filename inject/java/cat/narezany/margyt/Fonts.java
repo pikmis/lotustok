@@ -29,27 +29,10 @@ public final class Fonts {
     public static final String KEY = "font";
     public static final String KEY_EMOJI = "font_emoji";
 
-    /**
-     * The emoji packs on offer, each fetched the first time it is chosen.
-     *
-     * All of them are open: Twemoji is CC-BY, Noto is under the Open Font
-     * Licence, Blobmoji is Noto's older round faces kept going by somebody
-     * else under the same licence. Apple's is not here and will not be -- it
-     * is theirs and not redistributable -- but any font file will do, so
-     * nothing stops you pointing at one you own.
-     */
+    /** Bundled emoji pack; other fonts can be imported as a custom file. */
     public static final String TWEMOJI = "twemoji";
-    public static final String NOTO = "noto";
-    public static final String BLOBMOJI = "blobmoji";
     public static final String EMOJI_FILE = "emoji_file";
 
-    /**
-     * Every pack rides inside the apk. Nothing is fetched, ever.
-     *
-     * They came to twenty-four megabytes between them, on an apk that is three
-     * hundred and sixty -- which is a better trade than a setting that says it
-     * is downloading something and gives no sign of when it will be done.
-     */
     public static final String TWEMOJI_ASSET = "margyt/twemoji.ttf";
 
     private static String packAsset(Context context, String which) {
@@ -66,7 +49,6 @@ public final class Fonts {
     public static final String CURSIVE = "cursive";
     public static final String FILE = "file";
 
-    public static final String[] EMOJI_PACKS = {SYSTEM, TWEMOJI, NOTO, BLOBMOJI};
 
     public static final String[] PRESETS = {
             SYSTEM, SANS, SANS_LIGHT, SANS_CONDENSED, SERIF, MONOSPACE, CURSIVE,
@@ -107,6 +89,7 @@ public final class Fonts {
         SharedPreferences prefs = prefs();
         if (prefs == null) return SYSTEM;
         String value = prefs.getString(KEY_EMOJI, SYSTEM);
+        if (EmojiPackManager.find(Margy.context(), value) == null) value = SYSTEM;
         chosenEmoji = value;
         return value;
     }
@@ -133,7 +116,7 @@ public final class Fonts {
         forget();
     }
 
-    /** Every pack is in the apk, so one is ready the moment it is chosen. */
+    /** Whether the selected emoji font is available. */
     public static boolean emojiReady(Context context) {
         return EmojiPackManager.ready(context, emoji());
     }

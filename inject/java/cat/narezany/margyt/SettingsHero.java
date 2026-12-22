@@ -135,7 +135,11 @@ final class SettingsHero {
         size.setMargins(Math.round(16f * unit), Math.round(8f * unit), Math.round(16f * unit), Math.round(4f * unit));
         card.setLayoutParams(size);
         card.setContentDescription("LotusTok " + Version.MOD);
-        return card;
+        FrameLayout host = new FrameLayout(context);
+        host.setLayoutParams(size);
+        host.addView(card, new FrameLayout.LayoutParams(-1, Math.round(200f * unit)));
+        SettingsAnnouncement.load(host, primary, on);
+        return host;
     }
 
     private static View chip(Context context, String text, int back, int ink, final Runnable tap) {

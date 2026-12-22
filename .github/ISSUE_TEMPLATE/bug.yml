@@ -1,0 +1,30 @@
+name: Bug report
+description: Report a reproducible problem in LotusTok or its build tools
+body:
+  - type: markdown
+    attributes:
+      value: Remove personal details, access tokens and private messages. Do not attach APKs or full server logs.
+  - type: input
+    id: versions
+    attributes:
+      label: LotusTok and TikTok versions
+      placeholder: LotusTok 1.5.1 / TikTok 47.2.41
+    validations:
+      required: true
+  - type: input
+    id: platform
+    attributes:
+      label: Device and Android version, or build OS and toolchain
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: Include any relevant plugins or theme settings.
+    validations:
+      required: true
+  - type: textarea
+    id: result
+    attributes:
+      label: Expected and actual behavior
+    validations:
+      required: true

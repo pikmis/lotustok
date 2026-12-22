@@ -2,6 +2,7 @@ package cat.narezany.margyt;
 
 import android.content.Context;
 import android.content.res.Resources;
+import android.view.View;
 
 /**
  * Calls of TikTok's own that fail in a way the mod can stand in for.
@@ -25,11 +26,32 @@ public final class Safely {
         try {
             return context.getString(id);
         } catch (Resources.NotFoundException missing) {
-            if (!told) {
-                told = true;
-                Diary.note("TikTok asked for a string this apk does not have: 0x" + Integer.toHexString(id));
-            }
-            return "";
+            return missingString(id);
         }
+    }
+
+    public static String getString(Resources resources, int id) {
+        try {
+            return resources.getString(id);
+        } catch (Resources.NotFoundException missing) {
+            return missingString(id);
+        }
+    }
+
+    /** A provider lookup can proceed with no tag if Android's tag array is inconsistent. */
+    public static Object getTag(View view, int key) {
+        try {
+            return view.getTag(key);
+        } catch (ArrayIndexOutOfBoundsException inconsistentTags) {
+            return null;
+        }
+    }
+
+    private static String missingString(int id) {
+        if (!told) {
+            told = true;
+            Diary.note("TikTok asked for a string this apk does not have: 0x" + Integer.toHexString(id));
+        }
+        return "";
     }
 }

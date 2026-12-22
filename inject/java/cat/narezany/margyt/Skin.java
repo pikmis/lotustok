@@ -67,6 +67,15 @@ final class Skin {
         try {
             SharedPreferences prefs =
                     context.getSharedPreferences(Margy.PREFS, Context.MODE_PRIVATE);
+            if (Themes.isEnabled() && Themes.isMaterial() && Monet.available()) {
+                boolean dark = Themes.isDark();
+                Monet.Scheme m = Monet.scheme(dark);
+                float density = context.getResources().getDisplayMetrics().density;
+                if (m != null) return new Skin(dark ? m.surface : m.surfaceLow,
+                        dark ? m.surfaceContainer : m.surfaceLowest, m.onSurface,
+                        prefs.getInt("skin_margin", Math.round(16 * density)),
+                        prefs.getInt("skin_radius", Math.round(24 * density)), true);
+            }
             if (prefs.contains("skin_card")) {
                 return new Skin(
                         prefs.getInt("skin_page", 0xFF000000),

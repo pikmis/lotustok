@@ -87,9 +87,21 @@ public final class Launcher {
         try {
             ComponentName wanted = intent == null ? null : intent.getComponent();
             if (wanted == null || !Shots.DEFAULT.equals(wanted.getClassName())) return;
+            Context context = Margy.context();
+            if (context == null || !context.getPackageName().equals(wanted.getPackageName())) return;
+            PackageManager packages = context.getPackageManager();
+            if (packages.resolveActivity(intent, 0) != null) return;
             int at = indexOf(chosen());
-            if (at < 0 || at >= Shots.COMPONENTS.length) return;
-            intent.setComponent(new ComponentName(wanted.getPackageName(), Shots.COMPONENTS[at]));
+            if (at >= 0 && at < Shots.COMPONENTS.length) {
+                ComponentName selected = new ComponentName(wanted.getPackageName(), Shots.COMPONENTS[at]);
+                android.content.Intent candidate = new android.content.Intent(intent).setComponent(selected);
+                if (packages.resolveActivity(candidate, 0) != null) {
+                    intent.setComponent(selected);
+                    return;
+                }
+            }
+            android.content.Intent launch = packages.getLaunchIntentForPackage(wanted.getPackageName());
+            if (launch != null && launch.getComponent() != null) intent.setComponent(launch.getComponent());
         } catch (Throwable ignored) {
             // started as TikTok asked
         }
@@ -109,11 +121,12 @@ public final class Launcher {
             PackageManager packages = context.getPackageManager();
             String self = context.getPackageName();
 
+            int selected = indexOf(which);
+            set(packages, self, selected < 0 ? Shots.DEFAULT : Shots.COMPONENTS[selected], true);
             for (int i = 0; i < Shots.COMPONENTS.length; i++) {
-                boolean on = Shots.KEYS[i].equals(which);
-                set(packages, self, Shots.COMPONENTS[i], on);
+                if (i != selected) set(packages, self, Shots.COMPONENTS[i], false);
             }
-            set(packages, self, Shots.DEFAULT, DEFAULT.equals(which));
+            if (selected >= 0) set(packages, self, Shots.DEFAULT, false);
 
             SharedPreferences prefs = prefs();
             if (prefs != null) prefs.edit().putString(KEY, which).apply();

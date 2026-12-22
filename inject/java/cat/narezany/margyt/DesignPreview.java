@@ -35,8 +35,9 @@ final class DesignPreview extends View {
     static final int RAIL = 0, NAV = 1, GRID = 2, AVATARS = 3, LOADING = 4, ACCENT = 5, TOPBAR = 7,
             DIM = 8, AUTHOR = 9, INBOX = 10, CHAT = 11;
 
-    private static final int F_FEED = 0, F_ICONS = 1, F_CAPSULE = 2, F_ROUND = 3, F_SHAPES = 4, F_WAVE = 5, F_DIM = 6,
-            F_THEME = 7, F_FLAG = 8, F_DATES = 9, F_BADGES = 10, F_INBOX = 11, F_TIMES = 12, F_PROFILE = 13, F_COUNT = 14;
+    private static final int F_COLUMN = 0, F_ICONS = 1, F_CAPSULE = 2, F_ROUND = 3, F_SHAPES = 4, F_WAVE = 5, F_DIM = 6,
+            F_THEME = 7, F_FLAG = 8, F_DATES = 9, F_BADGES = 10, F_INBOX = 11, F_TIMES = 12, F_PROFILE = 13,
+            F_CAPTION = 14, F_SHIFT = 15, F_TABS = 16, F_DISCS = 17, F_COUNT = 18;
 
     /** The phone everything is drawn on, in dp. */
     private static final float PHONE_W = 360f;
@@ -50,7 +51,7 @@ final class DesignPreview extends View {
     private final Matrix place = new Matrix();
     private final RectF box = new RectF();
     private final float[] eased = new float[F_COUNT];
-    private final Drawable[] glyphs = new Drawable[8];
+    private final Drawable[] glyphs = new Drawable[13];
     private final float density;
     private Skin skin;
     private long last;
@@ -62,7 +63,8 @@ final class DesignPreview extends View {
         this.kind = kind;
         density = context.getResources().getDisplayMetrics().density;
         // the icons of TikTok's rail and bar, as nearly as the mod's own set has them
-        String[] names = {"favorite_border", "chat", "star", "share", "people", "chat", "account_circle", "add"};
+        String[] names = {"favorite_border", "chat", "star", "share", "people", "chat", "account_circle", "add",
+                "view_compact", "lock", "repeat", "folder", "tune"};
         for (int i = 0; i < glyphs.length; i++) glyphs[i] = SettingsGlyph.make(names[i], 0xFFFFFFFF);
         loadAvatar(context);
     }
@@ -140,7 +142,7 @@ final class DesignPreview extends View {
             case RAIL: return 410f;
             case DIM: return 250f;
             case NAV: return 176f;
-            case GRID: return 300f;
+            case GRID: return 386f;
             case AVATARS: return 118f;
             case ACCENT: return 132f;
             case TOPBAR: return 92f;
@@ -151,10 +153,18 @@ final class DesignPreview extends View {
         }
     }
 
+    private static boolean feedPart(String key) {
+        return Md3.isOn(Md3.KEY_FEED) && Md3.partOn(key);
+    }
+
     private static boolean wanted(int which) {
         try {
             switch (which) {
-                case F_FEED: return Md3.isOn(Md3.KEY_FEED);
+                case F_COLUMN: return feedPart(Md3.PART_COLUMN);
+                case F_CAPTION: return feedPart(Md3.PART_CAPTION);
+                case F_SHIFT: return feedPart(Md3.PART_SHIFT);
+                case F_TABS: return feedPart(Md3.PART_TABS);
+                case F_DISCS: return feedPart(Md3.PART_DISCS);
                 case F_ICONS: return Md3.isOn(Md3.KEY_ICONS);
                 case F_CAPSULE: return NavBar.isEnabled();
                 case F_ROUND: return Corners.isEnabled();
@@ -166,7 +176,7 @@ final class DesignPreview extends View {
                 case F_BADGES: return false;
                 case F_INBOX: return Md3.isOn(Md3.KEY_INBOX);
                 case F_TIMES: return MessageTimes.enabled();
-                case F_PROFILE: return Flags.isOn(Flags.KEY_NEW_PROFILE);
+                case F_PROFILE: return ProfileM3.isEnabled();
                 default: return Loading.isEnabled();
             }
         } catch (Throwable ignored) {
@@ -260,6 +270,12 @@ final class DesignPreview extends View {
         return words.substring(0, Math.max(0, n)) + "…";
     }
 
+    private float textWidth(String words, float size, boolean bold) {
+        ink.setTypeface(Typeface.create(bold ? "sans-serif-medium" : "sans-serif", Typeface.NORMAL));
+        ink.setTextSize(size);
+        return ink.measureText(words);
+    }
+
     private void video(Canvas canvas, float from, float to, float w) {
         fill(0xFF000000);   // a colour that was left in the paint would dim the gradient with its alpha
         paint.setShader(new LinearGradient(0, from, 0, to, 0xFF6A5A4A, 0xFF171310, Shader.TileMode.CLAMP));
@@ -320,7 +336,8 @@ final class DesignPreview extends View {
     private void rail(Canvas canvas, int accent) {
         float w = PHONE_W;
         video(canvas, top(), top() + span(), w);
-        float rx = 327f;
+        float shift = eased[F_SHIFT];
+        float rx = 327f - 14f * shift;
         // the screen saver: everything over the video, dimmed by the strength that is set
         int layer = -1;
         if (kind == DIM) {
@@ -331,11 +348,12 @@ final class DesignPreview extends View {
         // the author, with a plus under the picture
         avatar(canvas, rx, 437f, 19.5f, 0xFFFFFFFF, 1.5f);
         fill(accent);
-        canvas.drawCircle(rx, 457f, 9f, paint);
-        glyph(canvas, 7, rx, 457f, 12f, 0xFFFFFFFF);
+        float followY = 457f - 10f * shift;
+        canvas.drawCircle(rx, followY, 9f, paint);
+        glyph(canvas, 7, rx, followY, 12f, 0xFFFFFFFF);
 
         String[] counts = {"499,7 " + Local.of("тыс."), "5260", "29,4 " + Local.of("тыс."), "22,2 " + Local.of("тыс.")};
-        float c = eased[F_FEED], t = eased[F_ICONS];
+        float c = eased[F_COLUMN], t = eased[F_ICONS];
         int placed = 0;
         for (int i = 0; i < 4; i++) {
             // a button that is switched off leaves no gap: the ones below move up
@@ -388,9 +406,12 @@ final class DesignPreview extends View {
     private void bottom(Canvas canvas, int accent, boolean card) {
         float w = PHONE_W;
         if (card) {
-            box.set(4f, 653f, 275f, 722f);
-            fill(0x99121620);
-            canvas.drawRoundRect(box, 16f, 16f, paint);
+            float caption = eased[F_CAPTION];
+            if (caption > 0.01f && (FeedHide.shown(5) || FeedHide.shown(6))) {
+                box.set(4f, 653f, 275f, 722f);
+                fill(alpha(0x99121620, caption));
+                canvas.drawRoundRect(box, 16f, 16f, paint);
+            }
             if (FeedHide.shown(6)) {
                 float used = text(canvas, fit(name(), 16f, true, 130f), 14f, 677f, 16f, 0xFFFFFFFF, true, Paint.Align.LEFT);
                 text(canvas, "24 " + Local.of("дня назад"), 14f + used + 10f, 677f, 14f, 0xBBFFFFFF, false, Paint.Align.LEFT);
@@ -442,8 +463,8 @@ final class DesignPreview extends View {
                 text(canvas, names[i], cx, 806f, 10f, alpha(on, f), i == 0, Paint.Align.CENTER);
             }
         }
-        if (n > 0.01f && NavBar.style() == NavBar.GLASS) {
-            // One iOS capsule: equal tabs, labels, and a glass drop over the chosen one.
+        if (n > 0.01f && NavBar.style() == NavBar.PSEUDO_GLASS) {
+            // Glass capsule with equal tabs and a highlight over the chosen one.
             box.set(16f, 764f, 344f, 812f);
             fill(alpha(0xBBDDE5EF, n * 0.36f));
             canvas.drawRoundRect(box, 24f, 24f, paint);
@@ -516,81 +537,144 @@ final class DesignPreview extends View {
     // --------------------------------------------------------------- the profile
 
     private void grid(Canvas canvas, int accent) {
-        float w = PHONE_W;
         fill(skin.page);
-        canvas.drawRect(0, 0, w, span(), paint);
+        canvas.drawRect(0, 0, PHONE_W, span(), paint);
         int body = skin.text;
+        int muted = alpha(body, 0.62f);
+        boolean lotus = eased[F_PROFILE] >= 0.5f;
+        boolean nativeLeft = Flags.isOn(Flags.KEY_NEW_PROFILE);
+        ProfileM3.Roles roles = ProfileM3.rolesFor(skin.page);
 
-        if (eased[F_PROFILE] < 0.5f) {
-            oldGrid(canvas, accent);
-            return;
+        glyph(canvas, 4, 28f, 23f, 22f, body);
+        glyph(canvas, 3, 294f, 23f, 20f, body);
+        glyph(canvas, 12, 332f, 23f, 21f, body);
+        float counterTop;
+        if (lotus) {
+            avatar(canvas, 72f, 111f, 55f, accent, 0f);
+            text(canvas, fit(name(), 28f, true, 196f), 144f, 105f, 28f, body, true, Paint.Align.LEFT);
+            text(canvas, fit(handle(), 14f, false, 196f), 144f, 128f, 14f, muted, false, Paint.Align.LEFT);
+            counterTop = 178f;
+        } else if (nativeLeft) {
+            // The newer native header puts the details first and the avatar at the end.
+            profileAvatar(canvas, 294f, 97f, 38f, body);
+            text(canvas, fit(name(), 24f, true, 224f), 16f, 77f, 24f, body, true, Paint.Align.LEFT);
+            text(canvas, fit(handle(), 14f, false, 224f), 16f, 99f, 14f, muted, false, Paint.Align.LEFT);
+            counterTop = 116f;
+        } else {
+            profileAvatar(canvas, PHONE_W / 2f, 97f, 43f, body);
+            text(canvas, fit(name(), 20f, true, 304f), PHONE_W / 2f, 162f, 20f, body, true, Paint.Align.CENTER);
+            text(canvas, fit(handle(), 14f, false, 304f), PHONE_W / 2f, 182f, 14f, muted, false, Paint.Align.CENTER);
+            counterTop = 200f;
         }
-        // the head: the name and the numbers on the left, the picture on the right
-        float margin = 14f;
-        text(canvas, fit(name(), 26f, true, 240f), margin, 40f, 26f, body, true, Paint.Align.LEFT);
-        text(canvas, fit(handle(), 15f, false, 240f), margin, 64f, 15f, alpha(body, 0.55f), false, Paint.Align.LEFT);
-        long following = Account.profileFollowing(), followers = Account.profileFollowers(), likes = Account.profileLikes();
-        String[] number = {count(following), count(followers), count(likes)};
+
+        String[] number = {count(Account.profileFollowing()), count(Account.profileFollowers()),
+                count(Account.profileLikes())};
         String[] caption = {Local.of("Подписки"), Local.of("Подписчиков"), Local.of("Лайки")};
-        float x = margin;
-        for (int i = 0; i < 3; i++) {
-            text(canvas, number[i], x, 106f, 20f, body, true, Paint.Align.LEFT);
-            text(canvas, caption[i], x, 124f, 13f, alpha(body, 0.55f), false, Paint.Align.LEFT);
-            x += 92f;
+        float statsWidth = !lotus && nativeLeft ? 230f : PHONE_W - 32f;
+        float gap = lotus ? 8f : 0f;
+        float cardWidth = (statsWidth - 2f * gap) / 3f;
+        for (int i = 0; i < number.length; i++) {
+            float left = 16f + i * (cardWidth + gap);
+            float x = lotus ? left + 14f : left + cardWidth / 2f;
+            Paint.Align align = lotus ? Paint.Align.LEFT : Paint.Align.CENTER;
+            if (lotus) {
+                fill(roles.high);
+                box.set(left, counterTop, left + cardWidth, counterTop + 60f);
+                canvas.drawRoundRect(box, 22f, 22f, paint);
+            } else if (i > 0) {
+                fill(alpha(body, 0.12f));
+                canvas.drawRect(left, counterTop + 5f, left + 1f, counterTop + 26f, paint);
+            }
+            float size = lotus ? 24f : 17f;
+            float max = cardWidth - (lotus ? 27f : 4f);
+            text(canvas, fit(number[i], size, true, max), x, counterTop + (lotus ? 29f : 16f),
+                    size, body, true, align);
+            text(canvas, fit(caption[i], 11f, false, max), x, counterTop + (lotus ? 46f : 32f),
+                    11f, muted, false, align);
         }
-        avatar(canvas, w - 62f, 62f, 43f, accent, 0f);
 
-        // the buttons
-        fill(alpha(body, 0.09f));
-        box.set(margin, 144f, 214f, 180f);
-        canvas.drawRoundRect(box, 18f, 18f, paint);
-        text(canvas, Local.of("Изменить профиль"), (box.left + box.right) / 2f, 167f, 14f, body, true, Paint.Align.CENTER);
-        box.set(222f, 144f, w - margin, 180f);
-        canvas.drawRoundRect(box, 18f, 18f, paint);
-        text(canvas, Local.of("Поделиться"), (box.left + box.right) / 2f, 167f, 14f, body, true, Paint.Align.CENTER);
-
-        // the covers, rounder when the switch is on
-        float radius = 0.5f + eased[F_ROUND] * 12f;
-        int[] tones = {0xFF7A5C9E, 0xFF4E8F8B, 0xFFB5764E};
-        String[] plays = {"8296", "1482", "2424"};
-        float cell = (w - 2f * 4f) / 3f;
-        for (int i = 0; i < 3; i++) {
-            float cx = 2f + i * (cell + 2f);
-            box.set(cx, 200f, cx + cell, 440f);
-            fill(0xFF000000);
-            paint.setShader(new LinearGradient(0, 200f, 0, 330f, tones[i], alpha(tones[i], 0.5f), Shader.TileMode.CLAMP));
-            canvas.drawRoundRect(box, radius, radius, paint);
-            paint.setShader(null);
-            text(canvas, "▷ " + plays[i], cx + 10f, 280f, 14f, 0xFFFFFFFF, true, Paint.Align.LEFT);
+        float buttonsTop = counterTop + (lotus ? 72f : 45f);
+        float buttonsHeight = lotus ? 50f : 34f;
+        float bottom = buttonsTop + buttonsHeight;
+        String edit = Local.of("Изменить профиль");
+        if (lotus) {
+            fill(roles.primary);
+            box.set(16f, buttonsTop, 279f, bottom);
+            roundedButton(canvas, 25f, 8f);
+            text(canvas, fit(edit, 16f, true, 237f), 147.5f, buttonsTop + 31f, 16f,
+                    roles.onPrimary, true, Paint.Align.CENTER);
+            fill(roles.secondary);
+            box.set(283f, buttonsTop, 344f, bottom);
+            roundedButton(canvas, 8f, 25f);
+            glyph(canvas, 3, 313.5f, buttonsTop + 25f, 22f, roles.onSecondary);
+        } else {
+            String share = Local.of("Поделиться");
+            fill(alpha(body, 0.08f));
+            box.set(26f, buttonsTop, 187f, bottom);
+            canvas.drawRoundRect(box, 6f, 6f, paint);
+            box.set(193f, buttonsTop, 334f, bottom);
+            canvas.drawRoundRect(box, 6f, 6f, paint);
+            text(canvas, fit(edit, 13f, true, 149f), 106.5f, buttonsTop + 22f, 13f,
+                    body, true, Paint.Align.CENTER);
+            text(canvas, fit(share, 13f, true, 129f), 263.5f, buttonsTop + 22f, 13f,
+                    body, true, Paint.Align.CENTER);
         }
+        profileTabsAndCovers(canvas, bottom + 12f, lotus, body, muted, roles);
     }
 
-    /** The profile as it was before the new one: the picture in the middle, the name under it, the numbers in a row. */
-    private void oldGrid(Canvas canvas, int accent) {
-        float w = PHONE_W;
-        int body = skin.text;
-        avatar(canvas, w / 2f, 58f, 40f, accent, 0f);
-        text(canvas, fit(handle(), 17f, true, 300f), w / 2f, 124f, 17f, body, true, Paint.Align.CENTER);
-        long following = Account.profileFollowing(), followers = Account.profileFollowers(), likes = Account.profileLikes();
-        String[] number = {count(following), count(followers), count(likes)};
-        String[] caption = {Local.of("Подписки"), Local.of("Подписчиков"), Local.of("Лайки")};
-        for (int i = 0; i < 3; i++) {
-            float cx = w * (0.2f + 0.3f * i);
-            text(canvas, number[i], cx, 158f, 18f, body, true, Paint.Align.CENTER);
-            text(canvas, caption[i], cx, 176f, 12f, alpha(body, 0.55f), false, Paint.Align.CENTER);
+    private void profileAvatar(Canvas canvas, float x, float y, float radius, int body) {
+        avatar(canvas, x, y, radius, body, 0f);
+        fill(skin.page);
+        canvas.drawCircle(x + radius * 0.73f, y + radius * 0.73f, 11f, paint);
+        fill(0xFF20BCC5);
+        canvas.drawCircle(x + radius * 0.73f, y + radius * 0.73f, 9f, paint);
+        glyph(canvas, 7, x + radius * 0.73f, y + radius * 0.73f, 12f, 0xFFFFFFFF);
+    }
+
+    private void roundedButton(Canvas canvas, float left, float right) {
+        shape.rewind();
+        shape.addRoundRect(box, new float[]{left, left, right, right, right, right, left, left}, Path.Direction.CW);
+        canvas.drawPath(shape, paint);
+    }
+
+    private void profileTabsAndCovers(Canvas canvas, float top, boolean lotus, int body, int muted,
+                                     ProfileM3.Roles roles) {
+        float height = lotus ? 42f : 36f;
+        float left = lotus ? 16f : 0f;
+        float right = PHONE_W - left;
+        float tabWidth = (right - left) / 5f;
+        if (lotus) {
+            fill(roles.container);
+            box.set(left, top, right, top + height);
+            canvas.drawRoundRect(box, height / 2f, height / 2f, paint);
+            fill(roles.secondary);
+            box.set(left + 4f, top + 4f, left + tabWidth - 1f, top + height - 4f);
+            canvas.drawRoundRect(box, 17f, 17f, paint);
         }
-        fill(alpha(body, 0.09f));
-        box.set(48f, 194f, w - 48f, 226f);
-        canvas.drawRoundRect(box, 3f, 3f, paint);
-        text(canvas, Local.of("Изменить профиль"), w / 2f, 215f, 14f, body, true, Paint.Align.CENTER);
-        float radius = 0.5f + eased[F_ROUND] * 12f;
+        int[] icons = {8, 9, 10, 11, 0};
+        for (int i = 0; i < icons.length; i++) {
+            int colour = i == 0 ? (lotus ? roles.onSecondary : body) : muted;
+            glyph(canvas, icons[i], left + (i + 0.5f) * tabWidth, top + height / 2f, 20f, colour);
+        }
+        if (!lotus) {
+            fill(alpha(body, 0.15f));
+            canvas.drawRect(left, top + height - 1f, right, top + height, paint);
+            fill(body);
+            canvas.drawRect(left + 15f, top + height - 2f, left + tabWidth - 15f, top + height, paint);
+        }
+
+        float inset = lotus ? 16f : 0f;
+        float gap = lotus ? 4f : 1f;
+        float coverTop = top + height + (lotus ? 7f : 0f);
+        float cell = (PHONE_W - 2f * inset - 2f * gap) / 3f;
+        float radius = Math.max(lotus ? 8f : 0.5f, eased[F_ROUND] * 12f);
         int[] tones = {0xFF7A5C9E, 0xFF4E8F8B, 0xFFB5764E};
-        float cell = (w - 2f * 4f) / 3f;
-        for (int i = 0; i < 3; i++) {
-            float cx = 2f + i * (cell + 2f);
-            box.set(cx, 246f, cx + cell, 440f);
+        for (int i = 0; i < tones.length; i++) {
+            float x = inset + i * (cell + gap);
+            box.set(x, coverTop, x + cell, coverTop + cell * 1.5f);
             fill(0xFF000000);
-            paint.setShader(new LinearGradient(0, 246f, 0, 350f, tones[i], alpha(tones[i], 0.5f), Shader.TileMode.CLAMP));
+            paint.setShader(new LinearGradient(0, coverTop, 0, box.bottom,
+                    tones[i], alpha(tones[i], 0.5f), Shader.TileMode.CLAMP));
             canvas.drawRoundRect(box, radius, radius, paint);
             paint.setShader(null);
         }
@@ -690,11 +774,13 @@ final class DesignPreview extends View {
     private void topbar(Canvas canvas, int accent) {
         float w = PHONE_W;
         video(canvas, 0f, span(), w);
+        float discs = eased[F_DISCS];
         // the LIVE button, top left
         if (FeedHide.shown(0)) {
-            fill(0x66000000);
-            box.set(14f, 22f, 66f, 48f);
-            canvas.drawRoundRect(box, 13f, 13f, paint);
+            if (discs > 0.01f) {
+                fill(alpha(0xB3202328, discs));
+                canvas.drawCircle(40f, 35f, 25f, paint);
+            }
             fill(0xFFFF3B5C);
             canvas.drawCircle(27f, 35f, 3.5f, paint);
             text(canvas, "LIVE", 35f, 40f, 12f, 0xFFFFFFFF, true, Paint.Align.LEFT);
@@ -702,6 +788,19 @@ final class DesignPreview extends View {
         // the tabs, the open one white and underlined
         String[] tab = {Local.of("Сериалы"), Local.of("Подписки"), Local.of("Для вас")};
         boolean[] on = {FeedHide.shown(4), FeedHide.shown(3), FeedHide.shown(2)};
+        float capsule = eased[F_TABS];
+        if (capsule > 0.01f) {
+            float width = 0f;
+            for (int i = 0; i < tab.length; i++) {
+                if (!on[i]) continue;
+                width += textWidth(tab[i], 16f, i == 2) + 16f;
+            }
+            if (width > 0f) {
+                fill(alpha(0xB3202328, capsule));
+                box.set(86f, 18f, 90f + width, 59f);
+                canvas.drawRoundRect(box, 20f, 20f, paint);
+            }
+        }
         float x = 96f;
         for (int i = 0; i < 3; i++) {
             if (!on[i]) continue;
@@ -716,6 +815,10 @@ final class DesignPreview extends View {
         }
         // the search, top right
         if (FeedHide.shown(1)) {
+            if (discs > 0.01f) {
+                fill(alpha(0xB3202328, discs));
+                canvas.drawCircle(w - 31f, 35f, 21f, paint);
+            }
             paint.setStyle(Paint.Style.STROKE);
             paint.setStrokeWidth(2.4f);
             paint.setStrokeCap(Paint.Cap.ROUND);

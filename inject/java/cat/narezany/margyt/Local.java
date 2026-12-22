@@ -33,14 +33,31 @@ final class Local {
     }
 
     static {
+        add("Цветные круглые значки", "Кольорові круглі значки", "Colorful round icons");
+        add("Стиль панели", "Стиль панелі", "Bar style");
+        add("Стандартная панель TikTok", "Стандартна панель TikTok", "Default TikTok bar");
+        add("Псевдо Liquid Glass", "Псевдо Liquid Glass", "Faux Liquid Glass");
+        add("Включить оформление ленты", "Увімкнути оформлення стрічки", "Enable feed styling");
+        add("Предпросмотр приблизительный. В ленте оформление может выглядеть иначе.",
+                "Попередній перегляд приблизний. У стрічці оформлення може виглядати інакше.",
+                "This preview is approximate. Styling may look different in the feed.");
+        add("Элементы оформления ленты", "Елементи оформлення стрічки", "Feed styling options");
+        add("Подложка под описание", "Підкладка під описом", "Background behind the caption");
+        add("Подложка под кнопками справа", "Підкладка під кнопками праворуч", "Background behind the buttons on the right");
+        add("Сдвиг кнопок, аватара и обложки от края", "Зсув кнопок, аватара й обкладинки від краю",
+                "Move buttons, avatar and cover away from the edge");
+        add("Капсула под вкладками сверху", "Капсула під вкладками вгорі", "Capsule behind the top tabs");
+        add("Круги у LIVE и поиска", "Кола біля LIVE і пошуку", "Circles behind LIVE and search");
+        add("Волнистая линия видео", "Хвиляста смуга відео", "Wavy video progress bar");
+        add("Профиль и сообщения", "Профіль і повідомлення", "Profile and messages");
+        add("Чат в стиле Material 3", "Чат у стилі Material 3", "Material 3 chat");
+        add("Material Design 3 профиль", "Профіль Material Design 3", "Material Design 3 profile");
+        add("Элементы интерфейса", "Елементи інтерфейсу", "Interface elements");
+        add("Значок приложения", "Значок застосунку", "App icon");
         add("Нижняя панель", "Нижня панель", "Bottom bar");
         add("Капсула", "Капсула", "Capsule");
         add("Плавающая с кнопкой «Создать»", "Плавна з кнопкою «Створити»", "Floating with Create button");
         add("Название открытой вкладки", "Назва відкритої вкладки", "Open tab name");
-        add("iOS Liquid Glass", "iOS Liquid Glass", "iOS Liquid Glass");
-        add("В капсуле название видно у открытой вкладки. В плавающей панели видны только иконки. В iOS Liquid Glass подписи видны всегда.",
-                "У капсулі назву видно біля відкритої вкладки. На плавній панелі видно лише іконки. В iOS Liquid Glass підписи видно завжди.",
-                "The capsule names the open tab. The floating bar shows icons only. iOS Liquid Glass always shows labels.");
         add("есть обновление", "є оновлення", "update available");
         add("актуальная", "актуальна", "up to date");
         add("неактуальная", "неактуальна", "outdated");
@@ -764,6 +781,13 @@ final class Local {
         add("Открыть настройки",
                 "Відкрити налаштування",
                 "Open settings");
+        add("Новогодняя ёлка", "Новорічна ялинка", "New Year’s tree");
+        add("Пример · %d игрушек  ↻", "Приклад · %d іграшок  ↻", "Preview · %d ornaments  ↻");
+        add("Игрушка №", "Іграшка №", "Ornament #");
+        add("Вся ёлка", "Уся ялинка", "Full tree");
+        add("Зимний праздник в LotusTok", "Зимове свято в LotusTok", "Winter festival in LotusTok");
+        add("Приостановить анимацию", "Призупинити анімацію", "Pause animation");
+        add("Продолжить анимацию", "Продовжити анімацію", "Resume animation");
         add("Оформление",
                 "Оформлення",
                 "Appearance");

@@ -177,6 +177,9 @@ def _copy(tree: str, into: str) -> None:
     """
     shutil.rmtree(into, ignore_errors=True)
     os.makedirs(os.path.dirname(into), exist_ok=True)
+    if os.name == "nt":
+        shutil.copytree(tree, into)
+        return
     done = subprocess.run(["cp", "-a", "--reflink=auto", tree, into],
                           capture_output=True, text=True)
     if done.returncode != 0:

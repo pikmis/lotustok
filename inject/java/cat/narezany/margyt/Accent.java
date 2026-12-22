@@ -1045,10 +1045,11 @@ public final class Accent {
                             new ByteArrayInputStream(held.toByteArray()), source);
                 }
             }
-        } catch (Throwable ignored) {
+        } catch (java.io.IOException ignored) {
             return new SequenceInputStream(new ByteArrayInputStream(held.toByteArray()), source);
         }
 
+        closeConsumedAsset(source);
         byte[] data = held.toByteArray();
         int first = 0;
         while (first < data.length && Character.isWhitespace((char) data[first])) first++;
@@ -1276,8 +1277,12 @@ public final class Accent {
     // ---------------------------------------------------------------------
 
     private static final String LIKE_NAMES_KEY = "like_animation_names";
-    private static final java.util.concurrent.ConcurrentHashMap<String, String> likeJson =
-            new java.util.concurrent.ConcurrentHashMap<String, String>();
+    private static final android.util.LruCache<String, String> likeJson =
+            new android.util.LruCache<String, String>(4 * 1024 * 1024) {
+                @Override protected int sizeOf(String key, String json) {
+                    return 2 * (key.length() + json.length());
+                }
+            };
     private static final java.util.Set<String> likeNames =
             java.util.Collections.newSetFromMap(
                     new java.util.concurrent.ConcurrentHashMap<String, Boolean>());
@@ -1512,8 +1517,8 @@ public final class Accent {
         Runnable pending = pendingLikePrewarm;
         if (pending != null) likeHandler.removeCallbacks(pending);
         synchronized (likeTemplates) { likeTemplates.clear(); }
-        synchronized (likeFrames) { likeFrames.clear(); }
-        likeJson.clear();
+        likeFrames.evictAll();
+        likeJson.evictAll();
         likeWorker.getQueue().clear();
         buildingLike.clear();
     }
@@ -1542,7 +1547,7 @@ public final class Accent {
                     // Stale colours are never asked for again; keep memory small.
                     String suffix = ":" + Integer.toHexString(colour & 0xFFFFFF)
                             + ":" + RecolourCache.ALGORITHM_VERSION;
-                    for (String key : new java.util.ArrayList<String>(likeJson.keySet()))
+                    for (String key : likeJson.snapshot().keySet())
                         if (!key.endsWith(suffix)) likeJson.remove(key);
                     for (String name : new java.util.ArrayList<String>(likeNames)) {
                         if (generation != likeGeneration || colour != LikeColors.colour()) break;
@@ -1645,26 +1650,32 @@ public final class Accent {
             this.width = width; this.height = height; this.pixels = pixels;
         }
     }
-    private static final java.util.LinkedHashMap<String, LikeFrame> likeFrames =
-            new java.util.LinkedHashMap<String, LikeFrame>(32, .75f, true) {
-                @Override protected boolean removeEldestEntry(java.util.Map.Entry<String, LikeFrame> entry) {
-                    return size() > 48;
+    private static final int LIKE_FRAME_CACHE_BYTES = 8 * 1024 * 1024;
+    private static final android.util.LruCache<String, LikeFrame> likeFrames =
+            new android.util.LruCache<String, LikeFrame>(LIKE_FRAME_CACHE_BYTES) {
+                @Override protected int sizeOf(String key, LikeFrame frame) {
+                    return frame.pixels.length * 4;
                 }
             };
 
     /** Recolour the PNG assets used by TikTok's feed heart buttons. */
     private static InputStream recolourLikePng(InputStream source) {
+        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+        byte[] block = new byte[8192];
         try {
-            ByteArrayOutputStream bytes = new ByteArrayOutputStream();
-            byte[] block = new byte[8192];
             for (int read; (read = source.read(block)) != -1;) {
-                if (bytes.size() + read > 2 * 1024 * 1024) {
+                bytes.write(block, 0, read);
+                if (bytes.size() > 2 * 1024 * 1024) {
                     return new SequenceInputStream(
                             new ByteArrayInputStream(bytes.toByteArray()), source);
                 }
-                bytes.write(block, 0, read);
             }
-            byte[] raw = bytes.toByteArray();
+        } catch (java.io.IOException ignored) {
+            return new SequenceInputStream(new ByteArrayInputStream(bytes.toByteArray()), source);
+        }
+        closeConsumedAsset(source);
+        byte[] raw = bytes.toByteArray();
+        try {
             long generation = likeGeneration;
             String sourceKey = RecolourCache.hash(raw);
             String diskKey = "png|" + Integer.toHexString(LikeColors.colour() & 0xFFFFFF)
@@ -1674,9 +1685,15 @@ public final class Accent {
                 return new ByteArrayInputStream(saved);
             if (android.os.Looper.myLooper() == android.os.Looper.getMainLooper())
                 return new ByteArrayInputStream(raw);
-            LikeFrame frame;
-            synchronized (likeFrames) { frame = likeFrames.get(sourceKey); }
+            LikeFrame frame = likeFrames.get(sourceKey);
             if (frame == null) {
+                android.graphics.BitmapFactory.Options bounds = new android.graphics.BitmapFactory.Options();
+                bounds.inJustDecodeBounds = true;
+                android.graphics.BitmapFactory.decodeByteArray(raw, 0, raw.length, bounds);
+                if (bounds.outWidth <= 0 || bounds.outHeight <= 0
+                        || 4L * bounds.outWidth * bounds.outHeight > LIKE_FRAME_CACHE_BYTES) {
+                    return new ByteArrayInputStream(raw);
+                }
                 Bitmap bitmap = android.graphics.BitmapFactory.decodeByteArray(raw, 0, raw.length);
                 if (bitmap == null) return new ByteArrayInputStream(raw);
                 int[] original = new int[bitmap.getWidth() * bitmap.getHeight()];
@@ -1684,7 +1701,7 @@ public final class Accent {
                         bitmap.getWidth(), bitmap.getHeight());
                 frame = new LikeFrame(bitmap.getWidth(), bitmap.getHeight(), original);
                 bitmap.recycle();
-                synchronized (likeFrames) { likeFrames.put(sourceKey, frame); }
+                likeFrames.put(sourceKey, frame);
             }
             int width = frame.width, height = frame.height;
             int[] pixels = frame.pixels.clone();
@@ -1708,9 +1725,13 @@ public final class Accent {
             if (generation == likeGeneration && target == LikeColors.colour())
                 RecolourCache.put(diskKey, encoded.toByteArray());
             return new ByteArrayInputStream(encoded.toByteArray());
-        } catch (Throwable ignored) {
-            return source;
+        } catch (RuntimeException ignored) {
+            return new ByteArrayInputStream(raw);
         }
+    }
+
+    private static void closeConsumedAsset(InputStream source) {
+        try { source.close(); } catch (java.io.IOException ignored) { }
     }
 
     /**

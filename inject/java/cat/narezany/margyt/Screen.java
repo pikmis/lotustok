@@ -273,8 +273,11 @@ public final class Screen {
                     dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
                     window.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
                     window.setDimAmount(0f);
+                    window.clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND);
+                    // Passive progress lets gestures starting over the pill reach the feed.
                     window.addFlags(WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL
-                            | WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE);
+                            | WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
+                            | WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE);
 
                     DownloadMark content=new DownloadMark(activity,onAccent());
                     content.setOrientation(android.widget.LinearLayout.VERTICAL);
@@ -292,14 +295,13 @@ public final class Screen {
                     android.widget.LinearLayout.LayoutParams meter=new android.widget.LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,dp(activity,10));meter.topMargin=dp(activity,8);content.addView(progress,meter);content.bind(progress);
                     dialog.setContentView(content);
                     dialog.setCanceledOnTouchOutside(false);
-                    dialog.show();
-
                     WindowManager.LayoutParams params = window.getAttributes();
                     params.width = Math.min(dp(activity,260),activity.getResources().getDisplayMetrics().widthPixels-dp(activity,32));
                     params.height = ViewGroup.LayoutParams.WRAP_CONTENT;
                     params.gravity = Gravity.TOP | Gravity.CENTER_HORIZONTAL;
                     params.y = dp(activity, 56);
                     window.setAttributes(params);
+                    dialog.show();
 
                     bar = dialog;
                     barText = text;

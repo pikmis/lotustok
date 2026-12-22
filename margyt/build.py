@@ -16,7 +16,7 @@ import re
 import time
 from typing import Dict, List, Optional
 
-from . import accent as accent_module, artwork, bloom, prerecolour, dexcache, dexpatch, icon as icon_module, manifest as manifest_module, nightly, petals, resadd, widget
+from . import accent as accent_module, artwork, bloom, prerecolour, dexcache, dexpatch, icon as icon_module, manifest as manifest_module, nightly, petals, resadd
 from .apkzip import Apk, STORED
 from .arsc import Arsc
 from . import axml as axml_module
@@ -298,7 +298,6 @@ class Build:
 
         self.say("Icons to choose from")
         extended = self.add_icon_choices(apk, arsc, manifest)
-        extended = self.add_widget(apk, extended, manifest)
         extended = self.add_petals(apk, extended)
         self.add_assets(apk)
         self.add_prerecoloured(apk)
@@ -563,22 +562,17 @@ class Build:
     def add_assets(self, apk: Apk) -> None:
         """Files the mod reads at runtime, put in the apk beside TikTok's own.
 
-        An asset rather than a download: the emoji font is a megabyte and a
-        half and the cat's meow is twenty kilobytes, and a setting that says
-        "trust me, it is coming" is not a setting. They are read straight out
-        of the apk with no network involved.
+        Twemoji is bundled. Larger emoji fonts can be imported as custom files.
         """
         asset_root = os.path.join(self.root, "assets")
         entries = emoji_asset_entries(asset_root)
-        entries.append(("assets/margyt/meow.ogg", os.path.join(asset_root, "meow.ogg")))
-        # the anti-burn eye: two small transparent PNGs, drawn as they are
-        for eye in ("burn_eye_open.png", "burn_eye_closed.png", "hero_petals.png"):
-            entries.append(("assets/margyt/" + eye, os.path.join(asset_root, eye)))
+        for image in ("burn_eye_open.png", "burn_eye_closed.png", "hero_petals.png",
+                      "winter_tree.webp", "winter_ornaments.png"):
+            entries.append(("assets/margyt/" + image, os.path.join(asset_root, image)))
         for destination, path in entries:
             with open(path, "rb") as handle:
                 raw = handle.read()
-            # stored rather than deflated: a font and a sound are both read
-            # straight out of the apk, and neither can be read compressed
+            # Fonts are read directly from the apk.
             apk.add(destination, raw, STORED)
             self.detail("%s: %d kB" % (destination, len(raw) // 1024))
 
@@ -739,20 +733,6 @@ class Build:
         self.detail("%d launcher entries declared, all off but %s"
                     % (len(self.ICONS), entry.rsplit(".", 1)[-1]))
         return extended
-
-    WIDGET = PACKAGE + ".CatWidget"
-
-    def add_widget(self, apk: Apk, table: bytes, manifest: Axml) -> bytes:
-        """The widget's two files, in the apk, in the table, and in the manifest."""
-        apk.add(widget.LAYOUT_PATH, widget.layout_xml())
-        apk.add(widget.XML_PATH, widget.info_xml())
-        table = resadd.add_files(table, widget.LAYOUT_PACKAGE, "layout",
-                                 [("margyt_widget", widget.LAYOUT_PATH)], "margyt.layout")
-        table = resadd.add_files(table, widget.XML_PACKAGE, "xml",
-                                 [("margyt_widget_info", widget.XML_PATH)], "margyt.xml")
-        manifest_module.add_widget(manifest, self.WIDGET, widget.XML_ID)
-        self.detail("a home-screen widget declared, its layout 0x%08X" % widget.LAYOUT_ID)
-        return table
 
     def add_petals(self, apk: Apk, table: bytes) -> bytes:
         """The icon of the MargyT row in TikTok's settings: a vector of ours, in a package of ours."""

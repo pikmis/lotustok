@@ -260,6 +260,8 @@ public final class Themes {
         if (context == null || Build.VERSION.SDK_INT < 31) return 0;
         try {
             boolean dark = isDark();
+            Monet.Scheme scheme = Monet.scheme(dark);
+            if (scheme != null) return forText ? scheme.onSurface : dark ? scheme.surface : scheme.surfaceLow;
             int id = forText == dark
                     ? android.R.color.system_neutral1_50
                     : android.R.color.system_neutral1_900;

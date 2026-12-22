@@ -14,6 +14,11 @@ STUBS = {
         public boolean finishing; public boolean isFinishing(){return finishing;}
         public boolean isDestroyed(){return false;} }''',
     'android/R.java': 'package android; public class R { public static class id { public static int content=1; } }',
+    'android/os/Looper.java': '''package android.os;
+        public class Looper { private static final Looper MAIN=new Looper();
+        public static Looper getMainLooper(){return MAIN;} public static Looper myLooper(){return MAIN;} }''',
+    'android/os/Handler.java': '''package android.os;
+        public class Handler { public Handler(Looper looper){} public boolean post(Runnable r){r.run();return true;} }''',
     'android/view/WindowManager.java': '''package android.view;
         public class WindowManager { public static class LayoutParams {
         public static int FLAG_NOT_TOUCHABLE=16; public float dimAmount=.45f; } }''',
@@ -22,11 +27,13 @@ STUBS = {
         public WindowManager.LayoutParams attrs=new WindowManager.LayoutParams();
         public void setWindowAnimations(int n){} public void clearFlags(int n){flags&=~n;}
         public void addFlags(int n){flags|=n;} public View getDecorView(){return view;}
+        public View peekDecorView(){return view;}
         public WindowManager.LayoutParams getAttributes(){return attrs;}
         public void setDimAmount(float f){attrs.dimAmount=f;} }''',
     'android/view/View.java': '''package android.view;
         public class View { public java.util.List<Runnable> posts=new java.util.ArrayList<>();
         public ViewPropertyAnimator animator=new ViewPropertyAnimator();
+        public boolean attached=true; public boolean isAttachedToWindow(){return attached;}
         public View findViewById(int n){return this;} public int getHeight(){return 200;}
         public void removeCallbacks(Runnable r){posts.remove(r);}
         public ViewPropertyAnimator animate(){return animator;} }''',
@@ -55,7 +62,10 @@ STUBS = {
         public android.view.Window getWindow(){return window;} public boolean isShowing(){return showing;}
         protected void onStart(){} protected void onStop(){}
         public void show(){showing=true;onStart();}
-        public void dismiss(){if(showing){showing=false;dismisses++;onStop();}}
+        public void dismiss(){if(showing){
+            try {if(!window.view.attached)throw new IllegalArgumentException("View not attached");}
+            finally {showing=false;dismisses++;onStop();}
+        }}
         public void cancel(){cancels++;dismiss();} }''',
     'cat/narezany/margyt/Motion.java': '''package cat.narezany.margyt;
         class Motion {static boolean active=true;
@@ -103,6 +113,10 @@ public class SheetHarness {
         interrupted.show();interrupted.dismiss();leaving.finishing=true;interrupted.dismiss();
         interrupted.window.view.animator.complete();
         check(!interrupted.isShowing()&&interrupted.dismisses==1,"Activity interrupts pending exit exactly once");
+        SheetDialog detached=new SheetDialog(new android.app.Activity());detached.show();detached.cancel();
+        detached.window.view.attached=false;
+        detached.window.view.animator.complete();
+        check(!detached.isShowing()&&detached.cancels==1,"Detached window still completes cancellation");
         SheetDialog dragged=new SheetDialog(new android.content.Context());android.view.ViewGroup content=new android.view.ViewGroup();android.widget.LinearLayout card=new android.widget.LinearLayout();content.addView(card,new android.view.ViewGroup.LayoutParams(200,200));dragged.window.view=content;dragged.show();android.view.View handle=card.getChildAt(0);
         check(handle.touch.onTouch(handle,new android.view.MotionEvent(0,100,0)),"Grip captures drag only on handle");handle.touch.onTouch(handle,new android.view.MotionEvent(2,150,300));check(content.y==50,"Surface follows finger");handle.touch.onTouch(handle,new android.view.MotionEvent(1,150,310));check(dragged.isShowing()&&content.animator.targetY==0,"Short drag settles");
         dragged.setCanceledOnTouchOutside(false);check(!handle.touch.onTouch(handle,new android.view.MotionEvent(0,100,400)),"Busy/non-cancellable window blocks drag");dragged.setCanceledOnTouchOutside(true);

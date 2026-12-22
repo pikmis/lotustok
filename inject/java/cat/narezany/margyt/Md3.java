@@ -46,9 +46,9 @@ final class Md3 {
 
     private Md3() {}
 
-    static final String KEY_FEED = "md3_feed", KEY_PROFILE = "md3_profile", KEY_INBOX = "md3_inbox", KEY_ICONS = "md3_icons";
-    private static final String[] KEYS = {KEY_FEED, KEY_PROFILE, KEY_INBOX, KEY_ICONS};
-    private static final int FEED = 0, PROFILE = 1, INBOX = 2, ICONS = 3;
+    static final String KEY_FEED = "md3_feed", KEY_INBOX = "md3_inbox", KEY_ICONS = "md3_icons";
+    private static final String[] KEYS = {KEY_FEED, KEY_INBOX, KEY_ICONS};
+    private static final int FEED = 0, INBOX = 1, ICONS = 2, PROFILE = 3;
     private static final Boolean[] ON = new Boolean[KEYS.length];
 
     static boolean isOn(String key) {
@@ -69,12 +69,12 @@ final class Md3 {
 
     private static boolean on(int which) {
         if (Version.LITE) return false;
+        if (which == PROFILE) return ProfileM3.isEnabled();
         Boolean known = ON[which];
         if (known != null) return known;
         Context context = Margy.context();
-        if (context == null) return which == PROFILE || which == INBOX;  // too early to know; not remembered
-        // the profile and the inbox unless switched off; the feed and its icons only when switched on
-        boolean value = which == PROFILE || which == INBOX;
+        if (context == null) return which == INBOX;  // too early to know; not remembered
+        boolean value = which == INBOX;
         try {
             value = context.getSharedPreferences(Margy.PREFS, Context.MODE_PRIVATE).getBoolean(KEYS[which], value);
         } catch (Throwable ignored) {
@@ -484,6 +484,11 @@ final class Md3 {
      */
     static int under(View view) {
         try {
+            Drawable self = view.getBackground();
+            if (self instanceof android.graphics.drawable.ColorDrawable) {
+                int colour = ((android.graphics.drawable.ColorDrawable) self).getColor();
+                if (android.graphics.Color.alpha(colour) == 255) return colour;
+            }
             int[] at = new int[2];
             view.getLocationOnScreen(at);
             int x = at[0] + view.getWidth() / 2, y = at[1] + view.getHeight() / 2;
@@ -1156,7 +1161,7 @@ final class Md3 {
     }
 
     /** What TikTok 47.2 calls the views that have no class of their own to be known by. */
-    private static int feedLeft, feedSearch, feedTop, profileRoot, profileTabs, statNumber;
+    private static int feedLeft, feedSearch, feedTop, profileRoot, profileTabs;
     private static int captionBox, captionHost, captionTitle, captionTime, captionWords, followColumn, coverButton;
     private static boolean named;
 
@@ -1171,7 +1176,6 @@ final class Md3 {
             feedTop = resources.getIdentifier("uvh", "id", pack);
             profileRoot = resources.getIdentifier("t7i", "id", pack);
             profileTabs = resources.getIdentifier("z2h", "id", pack);
-            statNumber = resources.getIdentifier("t7t", "id", pack);
             captionHost = resources.getIdentifier("bqx", "id", pack);
             captionBox = resources.getIdentifier("bqw", "id", pack);
             captionTitle = resources.getIdentifier("title", "id", pack);
@@ -1180,7 +1184,7 @@ final class Md3 {
             followColumn = resources.getIdentifier("i_a", "id", pack);
             coverButton = resources.getIdentifier("pnm", "id", pack);
             Diary.detail("md3: names " + (feedLeft != 0 ? 1 : 0) + (feedSearch != 0 ? 1 : 0) + (profileRoot != 0 ? 1 : 0)
-                    + (profileTabs != 0 ? 1 : 0) + (statNumber != 0 ? 1 : 0));
+                    + (profileTabs != 0 ? 1 : 0));
         } catch (Throwable error) {
             Diary.detail("md3: names: " + error);
         }
@@ -1283,8 +1287,7 @@ final class Md3 {
                     int chosen = chosenIn(strip);
                     if (chosen != tabChosen) {
                         tabChosen = chosen;
-                        boolean expressive = ProfileM3.isEnabled();
-                        pills(strip, on(PROFILE), expressive ? 0f : 3f, expressive ? 0f : 3f, expressive ? SECONDARY : CHOSEN);
+                        pills(strip, on(PROFILE), 0f, 0f, SECONDARY);
                     }
                 }
                 strip = feedTabs.get();
@@ -1319,10 +1322,6 @@ final class Md3 {
                 if (id == profileRoot) inProfile = true;
                 if (id == profileTabs && view instanceof ViewGroup) {
                     tabStrip((ViewGroup) view);
-                    return;
-                }
-                if (id == statNumber) {
-                    stats(view);
                     return;
                 }
             }
@@ -1413,7 +1412,7 @@ final class Md3 {
                 tabs = new WeakReference<ViewGroup>(null);
                 return;
             }
-            wear(holder, PILL).dress(holder, ProfileM3.isEnabled() ? CONTAINER : SHELL);
+            wear(holder, PILL).dress(holder, CONTAINER);
             if (strip.getTag(FLAT) == null) {
                 strip.setTag(FLAT, Boolean.TRUE);
                 try {
@@ -1562,40 +1561,6 @@ final class Md3 {
             view.setTag(ROUND, null);
             view.setClipToOutline(false);
             view.setOutlineProvider(ViewOutlineProvider.BACKGROUND);
-        }
-    }
-
-    /** The three numbers of a profile, on one card. Given one of the numbers. */
-    private static void stats(View number) {
-        // the profile's own layout gives each number a card of its own
-        if (ProfileM3.isEnabled()) return;
-        Object stat = number.getParent();
-        Object line = stat instanceof View ? ((View) stat).getParent() : null;
-        if (!(line instanceof ViewGroup)) return;
-        ViewGroup row = (ViewGroup) line;
-        if (!on(PROFILE)) {
-            strip(row);
-            return;
-        }
-        if (row.getTag(OURS) instanceof Shape && row.getBackground() == row.getTag(OURS)) {
-            ((Shape) row.getTag(OURS)).dress(row, SHELL);
-            return;
-        }
-        if (row.getBackground() != null && !(row.getTag(OURS) instanceof Shape)) return;
-        float unit = row.getResources().getDisplayMetrics().density;
-        Shape card = wear(row, CARD);
-        // wider than the numbers it is behind, which start at its very edge
-        card.left = -10f * unit;
-        card.top = -6f * unit;
-        card.bottom = -4f * unit;
-        card.right = 0f;
-        card.radius = 18f * unit;
-        card.dress(row, SHELL);
-        // and so drawn past the row, which its parents would otherwise cut off
-        Object above = row.getParent();
-        for (int i = 0; i < 2 && above instanceof ViewGroup; i++) {
-            ((ViewGroup) above).setClipChildren(false);
-            above = ((ViewGroup) above).getParent();
         }
     }
 

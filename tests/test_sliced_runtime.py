@@ -2,6 +2,14 @@
 import pathlib, shutil, subprocess, tempfile, unittest
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 STUBS = {
+ 'android/view/Choreographer.java': '''package android.view;
+public class Choreographer {
+ public interface FrameCallback {void doFrame(long time);}
+ public static Choreographer getInstance(){return new Choreographer();}
+ public void postFrameCallback(FrameCallback callback){
+  View.frames.add(()->callback.doFrame(android.os.SystemClock.now*1000000L));
+ }
+}''',
  'android/os/SystemClock.java': 'package android.os;public class SystemClock{public static long now;public static long uptimeMillis(){return now;}}',
  'android/view/View.java': '''package android.view;public class View{public static java.util.ArrayDeque<Runnable> frames=new java.util.ArrayDeque<>();
   public boolean attached=true;public boolean isAttachedToWindow(){return attached;}public void postOnAnimation(Runnable r){frames.add(r);}}''',

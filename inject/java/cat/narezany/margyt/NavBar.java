@@ -32,9 +32,8 @@ import java.util.WeakHashMap;
  * TikTok's bar is not replaced. Its tabs stay where they are and go on doing
  * everything they do -- the double tap that refreshes the feed, the hold that
  * switches accounts, the hold the mod adds to the inbox. What changes is what
- * is seen: the bar draws this over itself, its own tabs are clipped down to
- * nothing, and the strip of colour it lay on is put away for as long as the
- * capsule is worn, so the capsule floats on whatever is behind the bar. And
+ * is seen: the bar draws this over itself and its own tabs are clipped down to
+ * nothing, while the backing behind the bar stays in place. And
  * because a tab that is open is wider than one that is not, each of
  * TikTok's tabs is moved and stretched, out of sight, to lie under the place
  * its icon is drawn, so a touch lands on the tab it looks like it lands on.
@@ -125,7 +124,14 @@ final class NavBar {
     static boolean isEnabled() {
         if (Version.LITE) return false;
         SharedPreferences prefs = prefs();
-        return prefs == null || prefs.getBoolean(KEY, false);
+        if (prefs == null) return true;
+        if (prefs.getBoolean("nav_miuix", false)) {
+            chosen = PSEUDO_GLASS;
+            prefs.edit().remove("nav_miuix").putInt(KEY_STYLE, PSEUDO_GLASS)
+                    .putBoolean(KEY, true).apply();
+            return true;
+        }
+        return prefs.getBoolean(KEY, false);
     }
 
     static void setEnabled(boolean on) {
@@ -154,7 +160,7 @@ final class NavBar {
 
     /** How the bar looks: connected, floating, or a translucent glass lens. */
     static final String KEY_STYLE = "nav_style";
-    static final int CAPSULE = 0, FLOATING = 1, GLASS = 2;
+    static final int CAPSULE = 0, FLOATING = 1, PSEUDO_GLASS = 3;
     private static volatile int chosen = -1;
 
     static int style() {
@@ -163,15 +169,14 @@ final class NavBar {
         SharedPreferences prefs = prefs();
         if (prefs == null) return CAPSULE;
         int value = prefs.getInt(KEY_STYLE, CAPSULE);
-        if (value != FLOATING && value != GLASS) value = CAPSULE;
-        if (value == GLASS && android.os.Build.VERSION.SDK_INT < 31) value = FLOATING;
+        if (value == 2) value = PSEUDO_GLASS; // The former iOS style.
+        if (value != FLOATING && value != PSEUDO_GLASS) value = CAPSULE;
         chosen = value;
         return value;
     }
 
     static void setStyle(int style) {
-        if (style != FLOATING && style != GLASS) style = CAPSULE;
-        if (style == GLASS && android.os.Build.VERSION.SDK_INT < 31) style = FLOATING;
+        if (style != FLOATING && style != PSEUDO_GLASS) style = CAPSULE;
         chosen = style;
         SharedPreferences prefs = prefs();
         if (prefs != null) prefs.edit().putInt(KEY_STYLE, style).apply();
@@ -185,27 +190,6 @@ final class NavBar {
         } catch (Throwable ignored) {
             return null;
         }
-    }
-
-    /** Whether this is a bar the capsule is on, and so one whose background is not to be put back. */
-    static boolean wears(View view) {
-        Capsule capsule = BARS.get(view);
-        return capsule != null && capsule.worn;
-    }
-
-
-    /** A chrome holder can be larger than the tab row itself. */
-    static boolean inside(View ancestor) {
-        for (java.util.Map.Entry<View, Capsule> entry : BARS.entrySet()) {
-            if (!entry.getValue().worn) continue;
-            View view = entry.getKey();
-            for (int depth = 0; view != null && depth < 20; depth++) {
-                if (view == ancestor) return true;
-                android.view.ViewParent parent = view.getParent();
-                view = parent instanceof View ? (View) parent : null;
-            }
-        }
-        return false;
     }
 
     // ----------------------------------------------------------- finding the bar
@@ -276,7 +260,7 @@ final class NavBar {
         }
     }
 
-    private static ViewGroup find(View view, View root, int depth) {
+    static ViewGroup find(View view, View root, int depth) {
         if (!(view instanceof ViewGroup) || depth > 30 || view.getVisibility() != View.VISIBLE) return null;
         ViewGroup group = (ViewGroup) view;
         if (isBar(group, root)) return group;
@@ -455,8 +439,11 @@ final class NavBar {
         private final Paint small = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.SUBPIXEL_TEXT_FLAG);
         private final RectF box = new RectF(), body = new RectF();
         private WeakReference<View> glassHost = new WeakReference<View>(null);
-        private LiveGlass liveGlass, dropGlass;
-        private boolean glassFailed;
+        // Cache only brushes; never capture the host window or replay its pixels on top of itself.
+        private android.graphics.LinearGradient glassWash, glassRim;
+        private final RectF glassBrushBounds = new RectF();
+        private int glassGround, glassTint, glassInk, glassSelectedInk;
+        private boolean glassIsDark;
         private float dropX = Float.NaN;
         private long dropAt;
         /** The round button apart from the capsule, and everything the bar reaches. */
@@ -482,9 +469,6 @@ final class NavBar {
         /** How far out of sight the screen saver has put the bar, nought to one, and where that is heading. */
         private float away, awayFrom, awayTo;
         private long awaySince;
-        /** The background TikTok gave the bar, kept while the capsule is worn. */
-        private Drawable own;
-        private boolean ownKept;
         /** TikTok's thin rule that sits just above the bar, put away while the capsule is worn. */
         private final java.util.ArrayList<View> rules = new java.util.ArrayList<>();
         private Bitmap face;
@@ -636,14 +620,6 @@ final class NavBar {
                 changed = true;
                 if (away != awayTo) moving = true;
             }
-            // whatever TikTok or the theme has painted behind the tabs since the last frame is put away
-            Drawable painted = bar.getBackground();
-            if (painted != null) {
-                own = painted;
-                ownKept = true;
-                bar.setBackground(null);
-                changed = true;
-            }
             Bitmap picture = face(bar);
             if (picture != face) {
                 face = picture;
@@ -690,123 +666,11 @@ final class NavBar {
             }
             stretch(bar);
             rule(bar);
-            clear(bar);
             if (changed) arrange(bar);
             place();
             if (changed || moving) bar.invalidate();
         }
 
-        /** What was painted behind the bar by the views around it, put away so the page shows through. */
-        private final java.util.ArrayList<View> bared = new java.util.ArrayList<>();
-        private final java.util.ArrayList<Drawable> baredWas = new java.util.ArrayList<>();
-        private final java.util.WeakHashMap<View, Integer> hiddenInboxSpacers = new java.util.WeakHashMap<>();
-        private long spacerScanAt;
-
-        /**
-         * The floating bar lies on the page, so a plain strip the page paints under it (the bar's holder, or
-         * a view as wide as the bar lying where it does) is taken away, and given back with the bar.
-         */
-        private void clear(ViewGroup bar) {
-            if (mode == CAPSULE) {
-                unclear();
-                return;
-            }
-            if (mode == GLASS) mergeContent(bar);
-            else restoreSpacers();
-            android.view.ViewParent parent = bar.getParent();
-            if (!(parent instanceof ViewGroup)) return;
-            ViewGroup holder = (ViewGroup) parent;
-            // the holder, and every view above it that lies no higher than the bar does
-            for (android.view.ViewParent up = holder; up instanceof ViewGroup; up = up.getParent()) {
-                ViewGroup level = (ViewGroup) up;
-                if (level.getParent() == null || level.getHeight() > 160 * unit) break;
-                take(level);
-            }
-            for (int i = 0; i < holder.getChildCount(); i++) {
-                View child = holder.getChildAt(i);
-                if (child == bar || child.getVisibility() != View.VISIBLE) continue;
-                if (child.getWidth() < bar.getWidth() * 0.9f || child.getHeight() > 220 * unit) continue;
-                if (child.getBottom() < bar.getTop() - 2 * unit || child.getTop() > bar.getBottom()) continue;
-                take(child);
-            }
-            // the filler TikTok lays under the bar, over the strip the gesture line is in: a view as wide as
-            // the screen, lower than the bar's bottom, in any of the holders the bar lies in
-            int[] at = new int[2], other = new int[2];
-            bar.getLocationInWindow(at);
-            int floor = at[1] + bar.getHeight();
-            for (android.view.ViewParent up = bar.getParent(); up instanceof ViewGroup; up = up.getParent()) {
-                ViewGroup level = (ViewGroup) up;
-                for (int i = 0; i < level.getChildCount(); i++) {
-                    View child = level.getChildAt(i);
-                    if (child.getVisibility() != View.VISIBLE || child.getWidth() < bar.getWidth() * 0.9f
-                            || child.getHeight() > 160 * unit || child.getBackground() == null) continue;
-                    child.getLocationInWindow(other);
-                    if (other[1] <= floor && other[1] + child.getHeight() >= at[1] - 2 * unit) take(child);
-                }
-            }
-        }
-
-        private void take(View view) {
-            Drawable paint = view.getBackground();
-            if (paint == null) return;
-            int known = bared.indexOf(view);
-            if (known >= 0) baredWas.set(known, paint);
-            else { bared.add(view); baredWas.add(paint); }
-            view.setBackground(null);
-        }
-
-        private void unclear() {
-            restoreSpacers();
-            for (int i = 0; i < bared.size(); i++) {
-                if (bared.get(i).getBackground() == null) bared.get(i).setBackground(baredWas.get(i));
-            }
-            bared.clear();
-            baredWas.clear();
-        }
-
-        /** The inbox list can fill its reserved row without moving feed controls. */
-        private void mergeContent(ViewGroup bar) {
-            long now = SystemClock.uptimeMillis();
-            if (now - spacerScanAt < 250L) return;
-            spacerScanAt = now;
-            android.view.ViewParent parent = bar.getParent();
-            if (!(parent instanceof ViewGroup)) return;
-            ViewGroup holder = (ViewGroup) parent;
-            int[] at = new int[2];
-            bar.getLocationInWindow(at);
-            // On this TikTok build the inbox fragment's explicit bottom spacer is `cha`.
-            // Look inside the active page, since it is several levels below the bar's holder.
-            for (String name : new String[] {"cha"}) {
-                int spacerId = bar.getResources().getIdentifier(name, "id", bar.getContext().getPackageName());
-                if (spacerId == 0) continue;
-                for (int i = 0; i < holder.getChildCount(); i++) {
-                    View page = holder.getChildAt(i);
-                    if (page == bar) continue;
-                    View spacer = page.findViewById(spacerId);
-                    if (spacer != null && clearSpacerCandidate(spacer, bar.getWidth(), bar.getHeight(), at[1]))
-                        return;
-                }
-            }
-        }
-
-        private boolean clearSpacerCandidate(View view, int width, int height, int top) {
-            if (view.getVisibility() != View.VISIBLE || view.getWidth() < width * 0.9f
-                    || Math.abs(view.getHeight() - height) > 2) return false;
-            int[] at = new int[2];
-            view.getLocationInWindow(at);
-            if (Math.abs(at[1] - top) > 2) return false;
-            if (!hiddenInboxSpacers.containsKey(view)) hiddenInboxSpacers.put(view, view.getVisibility());
-            view.setVisibility(View.GONE);
-            return true;
-        }
-
-        private void restoreSpacers() {
-            for (java.util.Map.Entry<View, Integer> entry : hiddenInboxSpacers.entrySet())
-                entry.getKey().setVisibility(entry.getValue());
-            hiddenInboxSpacers.clear();
-        }
-
-        /** The mod's bar was switched off: TikTok's is given back as it was. */
         /**
          * Puts away the thin rule TikTok draws just above the bar: a view
          * a few pixels tall, as wide as the bar, whose bottom edge meets its top.
@@ -857,23 +721,20 @@ final class NavBar {
         void leave(ViewGroup bar) {
             if (!worn) return;
             worn = false;
-            unclear();
             stretch(bar);
             for (View old : rules) old.setAlpha(1f);
             rules.clear();
             bar.getOverlay().remove(this);
-            for (Tab tab : tabs) release(tab.view);
+            for (Tab tab : tabs) release(tab);
             tabs = new Tab[0];
             if (listening) bar.setOnTouchListener(null);
             listening = false;
-            if (ownKept && bar.getBackground() == null) bar.setBackground(own);
-            own = null;
-            ownKept = false;
             sampledFrom = null;
             bar.invalidate();
         }
 
-        private void release(View tab) {
+        private void release(Tab item) {
+            View tab = item.view;
             tab.setTranslationX(0f);
             tab.setScaleX(1f);
             tab.setClipBounds(null);
@@ -890,7 +751,7 @@ final class NavBar {
                 count++;
             }
             if (same && count == tabs.length) return false;
-            for (Tab old : tabs) release(old.view);
+            for (Tab old : tabs) release(old);
             Tab[] next = new Tab[count];
             int at = 0;
             for (int i = 0; i < bar.getChildCount(); i++) {
@@ -971,7 +832,7 @@ final class NavBar {
                 bottom = tall;
             }
             // the floating toolbar is 64dp tall where the bar has the room, and keeps 12dp from the sides
-            if (mode == GLASS) {
+            if (mode == PSEUDO_GLASS) {
                 arrangeGlass(top, bottom);
                 return;
             }
@@ -998,7 +859,7 @@ final class NavBar {
             }
         }
 
-        /** The iOS tab bar is one floating lens with five equal touch areas. */
+        /** The glass bar has five equal touch areas. */
         private void arrangeGlass(float top, float bottom) {
             fab.setEmpty();
             float height = Math.max(42f * unit, Math.min(48f * unit, bottom - top - 2f * unit));
@@ -1099,8 +960,8 @@ final class NavBar {
             if (tabs.length == 0 || body.isEmpty() || away >= 1f) return;
             int veil = away > 0f ? canvas.saveLayerAlpha(reach.left, reach.top, reach.right, reach.bottom,
                     Math.round(255f * (1f - away))) : -1;
-            if (mode == GLASS) {
-                drawIos(canvas);
+            if (mode == PSEUDO_GLASS) {
+                drawGlass(canvas);
                 if (veil >= 0) canvas.restoreToCount(veil);
                 return;
             }
@@ -1204,8 +1065,8 @@ final class NavBar {
             if (veil >= 0) canvas.restoreToCount(veil);
         }
 
-        /** Live glass behind the whole iOS bar, with a refracting lens over the selected tab. */
-        private void drawIos(Canvas canvas) {
+        /** Draw the translucent bar and animate its selection. */
+        private void drawGlass(Canvas canvas) {
             View host = glassHost.get();
             if (host == null) return;
             Tab chosen = null;
@@ -1220,54 +1081,73 @@ final class NavBar {
                 if (Math.abs(goal - dropX) > 0.5f) host.postInvalidateOnAnimation();
                 else dropX = goal;
             }
-            drawIosBar(canvas, host);
+            drawGlassBar(canvas);
         }
 
-        private void drawIosBar(Canvas canvas, View host) {
+        private static int withAlpha(int colour, int alpha) {
+            return (colour & 0x00FFFFFF) | (alpha << 24);
+        }
+
+        // Keep the host content visible. The glass tint follows its backdrop, not the
+        // text colour: a custom off-white foreground is still text on a dark page.
+        private void updateGlassBrushes() {
+            if (glassWash != null && glassGround == ground && glassTint == accent
+                    && glassBrushBounds.equals(body)) return;
+            glassBrushBounds.set(body);
+            glassGround = ground;
+            glassTint = accent;
+            glassIsDark = bright(ground) < 0.5f;
+            int wash = mix(glassIsDark ? 0xFF91A9BD : 0xFF8193A3, accent, 0.10f);
+            int shade = mix(glassIsDark ? 0xFF273546 : 0xFF617489, accent, 0.06f);
+            // 16-28% wash: most of the real page survives even at the darkest edge.
+            int top = withAlpha(wash, glassIsDark ? 63 : 42);
+            int bottom = withAlpha(shade, glassIsDark ? 70 : 56);
+            glassWash = new android.graphics.LinearGradient(body.left, body.top, body.right, body.bottom,
+                    top, bottom, android.graphics.Shader.TileMode.CLAMP);
+            glassRim = new android.graphics.LinearGradient(0f, body.top, 0f, body.bottom,
+                    glassIsDark ? 0xA9E3F3FF : 0xC5FFFFFF,
+                    glassIsDark ? 0x60556D85 : 0x72718496, android.graphics.Shader.TileMode.CLAMP);
+            int plate = mix(mix(ground, wash, Color.alpha(top) / 255f),
+                    mix(ground, shade, Color.alpha(bottom) / 255f), 0.5f);
+            glassInk = glassReadable(Md3.ink(plate), plate);
+            int selection = mix(plate, accent, (glassIsDark ? 64 : 48) / 255f);
+            glassSelectedInk = glassReadable(accent, selection);
+        }
+
+        private static int glassReadable(int preferred, int backdrop) {
+            int best = contrast(Color.WHITE, backdrop) >= contrast(Color.BLACK, backdrop)
+                    ? Color.WHITE : Color.BLACK;
+            int ink = readable(preferred, backdrop, best, 4.5f);
+            return contrast(ink, backdrop) >= 4.5f ? ink : best;
+        }
+
+        private void drawGlassBar(Canvas canvas) {
             float radius = body.height() / 2f;
-            if (liveGlass == null && LiveGlass.available() && !glassFailed) liveGlass = new LiveGlass();
-            boolean drawn = false;
-            if (liveGlass != null) {
-                int save = canvas.save();
-                try {
-                    canvas.translate(body.left, body.top);
-                    drawn = liveGlass.draw(canvas, host, body.left, body.top, body.width(), body.height(),
-                            radius, radius, (ground & 0xFFFFFF) | 0x2E000000, true);
-                } catch (Throwable error) {
-                    glassFailed = true;
-                    liveGlass = null;
-                    Diary.detail("iOS nav glass: " + error);
-                } finally { canvas.restoreToCount(save); }
-            }
-            if (!drawn) {
-                fill.setColor((ground & 0xFFFFFF) | 0xB0000000);
-                canvas.drawRoundRect(body, radius, radius, fill);
-            }
+            if (radius <= 0f || body.width() <= 0f) return;
+            updateGlassBrushes();
+            fill.setColor(Color.WHITE);   // Do not inherit alpha from the last icon/badge.
+            fill.setShader(glassWash);
+            canvas.drawRoundRect(body, radius, radius, fill);
+            fill.setShader(null);
+            line.setColor(Color.WHITE);
+            line.setShader(glassRim);
+            line.setStrokeWidth(unit);
+            canvas.drawRoundRect(body.left + unit, body.top + unit,
+                    body.right - unit, body.bottom - unit, radius, radius, line);
+            line.setShader(null);
             if (!Float.isNaN(dropX)) {
                 float half = (body.width() - 8f * unit) / tabs.length / 2f - 2f * unit;
                 box.set(dropX - half, body.top + 4f * unit, dropX + half, body.bottom - 4f * unit);
-                if (dropGlass == null && LiveGlass.available() && !glassFailed) dropGlass = new LiveGlass();
-                boolean lens = false;
-                if (dropGlass != null) {
-                    int save = canvas.save();
-                    try {
-                        canvas.translate(box.left, box.top);
-                        lens = dropGlass.draw(canvas, host, box.left, box.top, box.width(), box.height(),
-                                box.height() / 2f, box.height() / 2f,
-                                (accent & 0xFFFFFF) | 0x22000000, true);
-                    } catch (Throwable error) {
-                        glassFailed = true;
-                        dropGlass = null;
-                        Diary.detail("iOS nav lens: " + error);
-                    } finally { canvas.restoreToCount(save); }
-                }
-                if (!lens) {
-                    fill.setColor((accent & 0xFFFFFF) | 0x26000000);
-                    canvas.drawRoundRect(box, box.height() / 2f, box.height() / 2f, fill);
-                }
+                fill.setColor(withAlpha(accent, glassIsDark ? 64 : 48));
+                canvas.drawRoundRect(box, box.height() / 2f, box.height() / 2f, fill);
+                line.setColor(glassIsDark ? 0x77DFF4FF : 0x55647A91);
+                line.setStrokeWidth(unit);
+                canvas.drawRoundRect(box.left + unit, box.top + unit,
+                        box.right - unit, box.bottom - unit,
+                        box.height() / 2f, box.height() / 2f, line);
             }
             float icon = 23f * unit, label = sp(10.5f);
-            int quiet = Md3.ink(ground), lit = NavBar.readable(accent, ground, quiet, 4.5f);
+            int quiet = glassInk, lit = glassSelectedInk;
             for (Tab tab : tabs) {
                 int saved = tab.shown < 0.99f ? canvas.saveLayerAlpha(tab.left, body.top, tab.right, body.bottom,
                         Math.round(tab.shown * 255f)) : -1;

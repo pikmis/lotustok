@@ -162,10 +162,13 @@ def _append_strings(data: bytes, pool_at: int, strings: List[str]):
 def _encode(text: str, utf8: bool) -> bytes:
     if utf8:
         raw = text.encode("utf-8")
-        if len(raw) > 0x7F:
-            raise ValueError("a path that long needs the two-byte form")
-        # utf-8 pools write the length in characters and then in bytes
-        return bytes([len(text), len(raw)]) + raw + b"\x00"
+        def length(n: int) -> bytes:
+            if n < 0x80:
+                return bytes([n])
+            if n < 0x8000:
+                return bytes([0x80 | (n >> 8), n & 0xff])
+            raise ValueError("string too long for a resource pool")
+        return length(len(text)) + length(len(raw)) + raw + b"\x00"
     raw = text.encode("utf-16-le")
     if len(text) > 0x7FFF:
         raise ValueError("too long")

@@ -21,8 +21,8 @@ class PetalsIconTests(unittest.TestCase):
         self.assertEqual(int(found.group(1), 16), petals.ID)
 
     def test_the_id_is_the_first_entry_of_a_package_of_its_own(self):
-        from margyt import widget
-        taken = {0x30, widget.LAYOUT_PACKAGE, widget.XML_PACKAGE}
+        # Preserve the former widget package IDs across upgrades.
+        taken = {0x30, 0x31, 0x32}
         self.assertNotIn(petals.PACKAGE, taken)
         self.assertEqual(petals.ID, (petals.PACKAGE << 24) | (1 << 16))
 

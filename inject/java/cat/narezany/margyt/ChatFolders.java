@@ -2,7 +2,6 @@ package cat.narezany.margyt;
 
 import android.app.Activity;
 import android.content.Context;
-import android.content.SharedPreferences;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
 import android.os.SystemClock;
@@ -23,9 +22,12 @@ import org.json.JSONArray;
 import org.json.JSONObject;
 
 import java.lang.ref.WeakReference;
+import java.lang.reflect.Field;
 import java.lang.reflect.InvocationTargetException;
+import java.lang.reflect.Method;
 import java.lang.reflect.Proxy;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -38,9 +40,8 @@ import java.util.Map;
  * to the chats in it. Chats go into a folder from the menu a long press opens, where a
  * row is added; a folder is made there too, when there is none to choose.
  *
- * Nothing of TikTok's is replaced. The chips and the rows are views the mod adds to
- * what TikTok laid out; the list is narrowed by taking the rows that are not in the
- * folder down to nothing, and giving them back as they were when the folder is left.
+ * The chips and menu actions are added to TikTok's views. On supported adapters,
+ * the conversation list is filtered before binding; otherwise rows are hidden in place.
  * A row is known by the account it is with when TikTok has said whose it is, and by
  * the name on it when it has not.
  */
@@ -72,7 +73,7 @@ final class ChatFolders {
         Context context = Margy.context();
         if (context == null) return;
         AccountAppearance.prefs(context).edit().putBoolean(KEY_ON, on).apply();
-        if (!on) active = null;
+        if (!on) leave();
         poke();
     }
 
@@ -105,9 +106,9 @@ final class ChatFolders {
         if (key.equals(loadedFor)) return;
         Context context = Margy.context();
         if (context == null) return;
+        if (active != null) leave();
         loadedFor = key;
         folders.clear();
-        active = null;
         try {
             JSONArray all = new JSONArray(AccountAppearance.prefs(context).getString(key, "[]"));
             for (int i = 0; i < all.length() && i < 40; i++) {
@@ -296,10 +297,9 @@ final class ChatFolders {
         boolean gated = now >= menuFrom && now <= menuUntil;
         if (!enabled()) {
             if (loadedFor != null && (active != null || lastPass != -1)) {
-                active = null;
+                leave();
                 ViewGroup list = inbox();
                 if (list != null) {
-                    sweep(list);
                     View strip = stripOf(list);
                     if (strip != null) chips(activity, (HorizontalScrollView) strip);
                 }
@@ -308,7 +308,7 @@ final class ChatFolders {
             return;
         }
         ViewGroup list = inbox();
-        if (active != null && list != null) sweep(list);
+        if (active != null && list != null && narrowed == null) sweep(list);
         if (lastPass != -1 && now - lastPass < (gated ? 0L : 150L)) return;
         lastPass = now;
         load();
@@ -369,6 +369,7 @@ final class ChatFolders {
         View strip = stripOf(list);
         if (strip == null) return;
         if (inbox.get() != list) {
+            stopNarrowing();
             inbox = new WeakReference<ViewGroup>(list);
             list.setOnHierarchyChangeListener(new ViewGroup.OnHierarchyChangeListener() {
                 @Override public void onChildViewAdded(View parent, View child) {
@@ -376,6 +377,10 @@ final class ChatFolders {
                 }
 
                 @Override public void onChildViewRemoved(View parent, View child) {}
+            });
+            final String chosen = active;
+            if (chosen != null) list.post(() -> {
+                if (list == inbox() && chosen.equals(active)) filter(list, chosen);
             });
         }
         chips(activity, (HorizontalScrollView) strip);
@@ -448,9 +453,10 @@ final class ChatFolders {
     private static void shape(View row) {
         Folder folder = folder(active);
         boolean hide = false;
-        if (folder != null && !header(row)) {
+        if (folder != null && narrowed == null && !header(row)) {
             String key = keyOf(row);
-            hide = key == null || !folder.chats.containsKey(key);
+            // Rows without a chat key include TikTok's notification and activity entries.
+            hide = key != null && !folder.chats.containsKey(key);
         }
         ViewGroup.LayoutParams params = row.getLayoutParams();
         if (!(params instanceof ViewGroup.MarginLayoutParams)) return;
@@ -482,32 +488,48 @@ final class ChatFolders {
     }
 
     private static volatile long settleUntil;
+    private static Narrowed narrowed;
 
     private static void narrow(String id) {
         active = id;
         settleUntil = System.currentTimeMillis() + 1500L;
         final ViewGroup list = inbox();
         if (list != null) {
-            // The chips change now and are drawn on this frame. The list is narrowed on the next:
-            // taking the other rows down to nothing makes TikTok make and fill the rows that were
-            // not on the screen, which takes a good part of a second, and nothing is drawn meanwhile.
             View strip = stripOf(list);
             Activity activity = Watch.here();
             if (strip instanceof HorizontalScrollView && activity != null) chips(activity, (HorizontalScrollView) strip);
-            final String chosen = id;
-            list.postDelayed(new Runnable() {
-                @Override public void run() {
-                    if (active == null || !active.equals(chosen)) return;
-                    scrollTo(list, 0);
-                    fill(list, chosen, -1, 0, 0);
-                }
-            }, 80L);
+            filter(list, id);
         }
         poke();
         Folder folder = folder(id);
         if (folder != null && folder.chats.isEmpty()) {
             tell(Local.of("В папке пока пусто. Удерживайте диалог и выберите «Добавить в папку»"));
         }
+    }
+
+    private static void filter(ViewGroup list, String id) {
+        try {
+            if (narrowed == null) narrowed = Narrowed.bind(list);
+            if (narrowed != null && narrowed.apply(folder(id))) {
+                sweep(list);
+                return;
+            }
+        } catch (Exception error) {
+            Diary.detail("chat folders adapter: " + error);
+        }
+        stopNarrowing();
+        list.post(() -> {
+            if (!id.equals(active) || list != inbox() || narrowed != null) return;
+            sweep(list);
+            scrollTo(list, 0);
+            fill(list, id, -1, 0, 0);
+        });
+    }
+
+    private static void stopNarrowing() {
+        Narrowed previous = narrowed;
+        narrowed = null;
+        if (previous != null) previous.restore();
     }
 
     private static void scrollTo(ViewGroup list, int position) {
@@ -539,7 +561,7 @@ final class ChatFolders {
         list.postDelayed(new Runnable() {
             @Override public void run() {
                 Folder folder = folder(active);
-                if (folder == null || !folder.id.equals(id) || !list.isAttachedToWindow()) return;
+                if (folder == null || !folder.id.equals(id) || list != inbox() || narrowed != null) return;
                 int found = 0;
                 for (int i = 0; i < list.getChildCount(); i++) {
                     String key = keyOf(list.getChildAt(i));
@@ -547,14 +569,167 @@ final class ChatFolders {
                 }
                 int now = rows(list);
                 int still = now == before ? quiet + 1 : 0;
-                if (found >= folder.chats.size() || now < 0 || still >= 3 || steps >= 6) {
+                if (found >= folder.chats.size() || now <= 0 || still >= 3 || steps >= 8) {
                     scrollTo(list, 0);
                     return;
                 }
                 scrollTo(list, now - 1);
                 fill(list, id, now, still, steps + 1);
             }
-        }, 600L);
+        }, steps == 0 ? 120L : 350L);
+    }
+
+    /** TikTok 47.2.41's ListAdapter and differ. Kept only while its inbox has an active folder. */
+    private static final class Narrowed {
+        private final ViewGroup list;
+        private final Object differ;
+        private final Method submit;
+        private final Field backing, generation;
+        private final Field model, personalCard, groupCard;
+        private final List<?> listeners;
+        private final Object listener;
+        private List<?> whole, submitted;
+        private int submittedGeneration;
+
+        static Narrowed bind(ViewGroup list) throws Exception {
+            Object adapter = list.getClass().getMethod("getAdapter").invoke(list);
+            if (adapter == null) return null;
+            ClassLoader loader = adapter.getClass().getClassLoader();
+            Class<?> type = Class.forName("X.1Hw7", false, loader);
+            if (!type.isInstance(adapter)) return null;
+            Object differ = type.getField("LL").get(adapter);
+            return differ == null ? null : new Narrowed(list, differ, loader);
+        }
+
+        @SuppressWarnings("unchecked")
+        private Narrowed(ViewGroup list, Object differ, ClassLoader loader) throws Exception {
+            this.list = list;
+            this.differ = differ;
+            Class<?> type = differ.getClass();
+            submit = type.getMethod("LIZIZ", List.class, Runnable.class);
+            backing = type.getField("LJ");
+            generation = type.getField("LJI");
+            model = Class.forName("X.0T8V", false, loader).getField("LIZ");
+            personalCard = Class.forName("X.0T8D", false, loader).getField("LLJJL");
+            groupCard = Class.forName("X.0T8E", false, loader).getField("LLJJL");
+            whole = (List<?>) backing.get(differ);
+            Class<?> callback = Class.forName("X.16bj", false, loader);
+            listener = Proxy.newProxyInstance(loader, new Class<?>[] {callback}, (proxy, method, args) -> {
+                switch (method.getName()) {
+                    case "equals": return proxy == args[0];
+                    case "hashCode": return System.identityHashCode(proxy);
+                    case "toString": return "LotusTok chat folders";
+                    case "LIZ": committed(); break;
+                    default: break;
+                }
+                return null;
+            });
+            List<Object> callbacks = (List<Object>) type.getField("LIZLLL").get(differ);
+            callbacks.add(listener);
+            listeners = callbacks;
+        }
+
+        private void committed() {
+            try {
+                List<?> current = (List<?>) backing.get(differ);
+                if (current == submitted) return;
+                whole = current;
+                submitted = null;
+                int revision = generation.getInt(differ);
+                list.post(() -> {
+                    if (narrowed != this || list != inbox() || active == null) return;
+                    try {
+                        // Wait for a newer native list if its diff is already running.
+                        if (generation.getInt(differ) == revision) filter(list, active);
+                    } catch (IllegalAccessException error) {
+                        Diary.detail("chat folders refresh: " + error);
+                    }
+                });
+            } catch (IllegalAccessException error) {
+                Diary.detail("chat folders refresh: " + error);
+            }
+        }
+
+        boolean apply(Folder folder) throws Exception {
+            if (folder == null || whole == null) return false;
+            List<Object> part = part(folder, whole);
+            if (part == null) return false;
+            if (submitted != null && (generation.getInt(differ) != submittedGeneration
+                    || submitted.equals(part))) return true;
+            submitted = part;
+            submittedGeneration = generation.getInt(differ) + 1;
+            String id = folder.id;
+            submit.invoke(differ, part, (Runnable) () -> {
+                if (narrowed == this && id.equals(active) && submitted == part) scrollTo(list, 0);
+            });
+            return true;
+        }
+
+        void restore() {
+            listeners.remove(listener);
+            try {
+                // A later native submission already takes precedence over our filtered list.
+                if (submitted != null && generation.getInt(differ) == submittedGeneration) {
+                    submit.invoke(differ, whole, null);
+                }
+            } catch (Exception error) {
+                Diary.detail("chat folders restore: " + error);
+            }
+        }
+
+        private List<Object> part(Folder folder, List<?> from) throws Exception {
+            List<Object> kept = new ArrayList<>();
+            HashSet<String> found = new HashSet<>();
+            boolean recognized = false;
+            for (Object wrapper : from) {
+                if (wrapper == null) continue;
+                Object card = card(wrapper);
+                if (card == null) {
+                    kept.add(wrapper);
+                    continue;
+                }
+                recognized = true;
+                String key = memberKey(folder, card);
+                if (key != null) {
+                    found.add(key);
+                    kept.add(wrapper);
+                }
+            }
+            // If a member is on a later page, the view filter can still drive native pagination.
+            return recognized && found.size() == folder.chats.size() ? kept : null;
+        }
+
+        private Object card(Object wrapper) throws IllegalAccessException {
+            if (!model.getDeclaringClass().isInstance(wrapper)) return null;
+            Object item = model.get(wrapper);
+            if (personalCard.getDeclaringClass().isInstance(item)) return personalCard.get(item);
+            if (groupCard.getDeclaringClass().isInstance(item)) return groupCard.get(item);
+            return null;
+        }
+
+        private static String memberKey(Folder folder, Object card) throws Exception {
+            Class<?> type = card.getClass();
+            String name = (String) type.getField("LLJJJ").get(card);
+            boolean personal = type.getName().equals("X.0T89");
+            String uid = personal ? (String) type.getMethod("getInboxUid").invoke(card) : null;
+            return memberKey(folder, uid, name);
+        }
+
+        private static String memberKey(Folder folder, String uid, String name) {
+            if (uid != null && folder.chats.containsKey(uid)) return uid;
+            if (name == null) return null;
+            String label = clean(name);
+            String key = "n:" + label;
+            if (folder.chats.containsKey(key)) return key;
+            for (Map.Entry<String, String> saved : folder.chats.entrySet()) {
+                if (!saved.getKey().startsWith("n:")) continue;
+                String written = clean(saved.getValue());
+                if (!label.isEmpty() && written.startsWith(label) && marksOnly(written, label.length())) {
+                    return saved.getKey();
+                }
+            }
+            return null;
+        }
     }
 
     // ------------------------------------------------------------ the chips
@@ -657,8 +832,8 @@ final class ChatFolders {
         // while a folder is chosen, the chip of TikTok that looked chosen does not
         for (LinearLayout chip : theirs) {
             Object saved = chip.getTag(TAG_SWAPPED);
-            if (active != null && saved == null && selectedLook != null && idleLook != null && inkOf(chip) == selectedLook.ink) {
-                chip.setTag(TAG_SWAPPED, lookOf(chip));
+            if (active != null && selectedLook != null && idleLook != null && inkOf(chip) == selectedLook.ink) {
+                if (saved == null) chip.setTag(TAG_SWAPPED, lookOf(chip));
                 dress(chip, idleLook);
             } else if (active == null && saved instanceof Look) {
                 dress(chip, (Look) saved);
@@ -792,6 +967,7 @@ final class ChatFolders {
 
     private static void leave() {
         active = null;
+        stopNarrowing();
         ViewGroup list = inbox();
         if (list != null) sweep(list);
         poke();
@@ -1005,9 +1181,9 @@ final class ChatFolders {
                     if (in) folder.chats.remove(key);
                     else folder.chats.put(key, label);
                     save();
-                    if (active != null) {
+                    if (folder.id.equals(active)) {
                         ViewGroup list = inbox();
-                        if (list != null) sweep(list);
+                        if (list != null) filter(list, active);
                     }
                     tell(in ? Local.of("Убрано из папки «") + folder.name + "»" : Local.of("Добавлено в папку «") + folder.name + "»");
                 }
@@ -1078,7 +1254,7 @@ final class ChatFolders {
                     folder.chats.remove(key);
                     save();
                     ViewGroup list = inbox();
-                    if (list != null) sweep(list);
+                    if (list != null && folder.id.equals(active)) filter(list, active);
                     members(activity, folder);
                 }
             });

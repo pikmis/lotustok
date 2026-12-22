@@ -40,7 +40,7 @@ public final class SettingsRow implements Application.ActivityLifecycleCallbacks
 
     // setTag(int, ...) refuses a key that does not look like a resource id:
     // the top byte has to be 2 or more. This one spells "Marg".
-    private static final int TAG = 0x4D617267;
+    static final int TAG = 0x4D617267;
 
     // ------------------------------------------------------- the lifecycle
 
@@ -57,6 +57,7 @@ public final class SettingsRow implements Application.ActivityLifecycleCallbacks
         Plugins.screen(activity);
         Screen.at(activity);
         Themes.watch(activity);
+        if (!Version.LITE) TikTokSettingsM3.watch(activity);
         PinkButtons.watch(activity);
         if (!Version.LITE) {
             SocialLibrary.refresh(null);

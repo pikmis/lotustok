@@ -355,6 +355,13 @@ final class Expressive {
             setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
         }
 
+        private boolean circle;
+
+        void setCircle(boolean circle) {
+            this.circle = circle;
+            invalidate();
+        }
+
         /** Whether this is lit; animated when asked and the phone allows motion. */
         void set(boolean on, boolean animated) {
             float target = on ? 1f : 0f;
@@ -383,9 +390,13 @@ final class Expressive {
         protected void onDraw(Canvas canvas) {
             float cx = getWidth() / 2f, cy = getHeight() / 2f;
             float radius = Math.min(getWidth(), getHeight()) / 2f;
-            shape(path, kind, cx, cy, radius, 1f, state * 360f / LOBES[kind]);
             paint.setColor(mix(fillOff, fillOn, state));
-            canvas.drawPath(path, paint);
+            if (circle) {
+                canvas.drawCircle(cx, cy, radius, paint);
+            } else {
+                shape(path, kind, cx, cy, radius, 1f, state * 360f / LOBES[kind]);
+                canvas.drawPath(path, paint);
+            }
             if (glyph != null) {
                 glyph.setBounds(Math.round(cx - glyphSize / 2f), Math.round(cy - glyphSize / 2f),
                         Math.round(cx + glyphSize / 2f), Math.round(cy + glyphSize / 2f));

@@ -20,6 +20,7 @@ class SocialLibraryTest(unittest.TestCase):
    'mock/Api.java':"""package mock;import com.ss.android.ugc.aweme.relation.model.FriendsListResponse;public class Api{public static final Api LIZIZ=new Api();public static int calls;public static boolean stale;public Object LIZIZ(int scene,int count,String sec,String page,Continuation cb){if(scene!=7||count!=30||!sec.equals("sec-current"))throw new AssertionError();calls++;if(stale)cat.narezany.margyt.Account.uid="2";FriendsListResponse out=new FriendsListResponse(page.isEmpty(),page.isEmpty()?"next":"done");if(page.isEmpty())return out;cb.resumeWith(out);return new Object();}}""",
    'cat/narezany/margyt/Account.java':'package cat.narezany.margyt;public class Account{public static String uid="1";static String liveId(){return uid;}}',
    'cat/narezany/margyt/PinnedFriends.java':'package cat.narezany.margyt;import java.util.*;class PinnedFriends{static List all=new ArrayList();static void reload(){all.clear();}static void observe(List x){all.addAll(x);}}',
+   'cat/narezany/margyt/Watch.java':'package cat.narezany.margyt;class Watch{static Object here(){return null;}}',
    'cat/narezany/margyt/NativeStreaks.java':'package cat.narezany.margyt;class NativeStreaks{static void prepare(){}static void friends(java.util.List<?> users,String uid){}}',
    'cat/narezany/margyt/FavouriteStickers.java':'package cat.narezany.margyt;class FavouriteStickers{static void load(Runnable r){}}',
    'cat/narezany/margyt/Diary.java':'package cat.narezany.margyt;class Diary{static void note(String s){}}',

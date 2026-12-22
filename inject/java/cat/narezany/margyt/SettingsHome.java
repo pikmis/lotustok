@@ -1,10 +1,7 @@
 package cat.narezany.margyt;
 
 import android.view.ViewOutlineProvider;
-import android.animation.ArgbEvaluator;
-import android.animation.ValueAnimator;
 import android.content.Context;
-import android.content.SharedPreferences;
 import android.graphics.Canvas;
 import android.graphics.ColorFilter;
 import android.graphics.Paint;
@@ -23,156 +20,16 @@ import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
-import java.util.ArrayList;
 import java.util.List;
 
-/**
- * The settings home in Material 3 Expressive, below the hero card: the round buttons of the bar, the
- * four quick switches, the list of sections as one connected group, and the two buttons at the foot.
- *
- * Nothing here is a setting of its own. A quick switch is a switch the sections already have, written
- * the same way, and which four are on the grid is the person's choice, kept in the mod's preferences.
- * Every colour is a role taken from the page and the accent (see {@link ProfileM3#rolesFor}).
- */
+/** The settings home in Material 3 Expressive. */
 final class SettingsHome {
 
     private SettingsHome() {}
 
-    // ------------------------------------------------------------------ what can be pinned
-
-    interface Get { boolean get(); }
-    interface Put { void put(boolean on); }
-
-    /** A switch the sections have, so that it can be put on the grid. */
-    static final class Pin {
-        final String id, icon, title;
-        final Get get;
-        final Put put;
-        Pin(String id, String icon, String title, Get get, Put put) {
-            this.id = id; this.icon = icon; this.title = title; this.get = get; this.put = put;
-        }
-    }
-
-    private static List<Pin> all;
-
-    /** The boolean settings of the mod, the ones with a switch in the sections. */
-    static synchronized List<Pin> pins() {
-        if (all != null) return all;
-        List<Pin> out = new ArrayList<>();
-        out.add(new Pin("ghost", "visibility_off", Local.of("Режим призрака"), () -> Ghost.on(Ghost.KEY), on -> Ghost.set(Ghost.KEY, on)));
-        out.add(new Pin("ads", "block", Text.HIDE_ADS, Feed::isEnabled, Feed::setEnabled));
-        out.add(new Pin("watermark", "download", Text.NO_WATERMARK, Download::isEnabled, Download::setEnabled));
-        out.add(new Pin("md3profile", "tune", Text.MD3_PROFILE, () -> Md3.isOn(Md3.KEY_PROFILE), on -> Md3.set(Md3.KEY_PROFILE, on)));
-        out.add(new Pin("md3feed", "tune", Text.MD3_FEED, () -> Md3.isOn(Md3.KEY_FEED), on -> Md3.set(Md3.KEY_FEED, on)));
-        out.add(new Pin("md3icons", "tune", Text.MD3_ICONS, () -> Md3.isOn(Md3.KEY_ICONS), on -> Md3.set(Md3.KEY_ICONS, on)));
-        out.add(new Pin("md3inbox", "tune", Text.MD3_INBOX, () -> Md3.isOn(Md3.KEY_INBOX), on -> Md3.set(Md3.KEY_INBOX, on)));
-        out.add(new Pin("chatm3", "chat", Local.of("MD3 чат"), ChatM3::isEnabled, ChatM3::setEnabled));
-        out.add(new Pin("profilem3", "tune", Local.of("Раскладка профиля: аватар слева, карточки, кнопки"), ProfileM3::isEnabled, ProfileM3::setEnabled));
-        out.add(new Pin("folders", "chat", Local.of("Папки в личных сообщениях"), ChatFolders::enabled, ChatFolders::setEnabled));
-        out.add(new Pin("times", "schedule", Local.of("Время под сообщениями"), MessageTimes::enabled, MessageTimes::setEnabled));
-        out.add(new Pin("hidelive", "visibility_off", Text.HIDE_LIVE, () -> Feed.hides(Feed.KEY_LIVE), on -> Feed.setHides(Feed.KEY_LIVE, on)));
-        out.add(new Pin("hidephotos", "image", Text.HIDE_PHOTOS, () -> Feed.hides(Feed.KEY_PHOTOS), on -> Feed.setHides(Feed.KEY_PHOTOS, on)));
-        out.add(new Pin("hidestories", "visibility_off", Text.HIDE_STORIES, () -> Feed.hides(Feed.KEY_STORIES), on -> Feed.setHides(Feed.KEY_STORIES, on)));
-        out.add(new Pin("hidesuggest", "visibility_off", Text.HIDE_SUGGESTIONS, () -> Feed.hides(Feed.KEY_SUGGESTIONS), on -> Feed.setHides(Feed.KEY_SUGGESTIONS, on)));
-        out.add(new Pin("sound", "volume_up", Text.SOUND, Sound::isEnabled, Sound::setEnabled));
-        out.add(new Pin("seekbar", "timeline", Text.SEEKBAR, Seekbar::isEnabled, Seekbar::setEnabled));
-        out.add(new Pin("dates", "info", Text.ALWAYS_DATE, Dates::isEnabled, Dates::setEnabled));
-        out.add(new Pin("regionflag", "language", Local.of("Страна видео у ника"), RegionFlag::isEnabled, RegionFlag::setEnabled));
-        out.add(new Pin("always", "download", Text.DOWNLOAD_ALWAYS, Download::isAlways, Download::setAlways));
-        out.add(new Pin("avatars", "place", Text.SAVE_AVATARS_ON, Avatars::isEnabled, Avatars::setEnabled));
-        out.add(new Pin("stickers", "star", Text.SAVE_STICKERS_ON, Stickers::isEnabled, Stickers::setEnabled));
-        out.add(new Pin("loading", "palette", Text.LOADING_SHAPES, Loading::isEnabled, Loading::setEnabled));
-        out.add(new Pin("corners", "image", Text.ROUND_CARDS, Corners::isEnabled, Corners::setEnabled));
-        out.add(new Pin("navcapsule", "tune", Text.NAV_CAPSULE, NavBar::isEnabled, NavBar::setEnabled));
-        all = out;
-        return out;
-    }
-
-    private static final String KEY_PINS = "settings_quick", KEY_RECENT = "settings_recent";
-    private static final int PLACES = 4, KEEP = 12;
-
-    private static SharedPreferences prefs(Context context) {
-        return context.getSharedPreferences(Margy.PREFS, Context.MODE_PRIVATE);
-    }
-
-    private static List<String> list(String saved) {
-        List<String> out = new ArrayList<>();
-        if (saved != null && saved.length() > 0) for (String part : saved.split(",", -1)) out.add(part);
-        return out;
-    }
-
-    /**
-     * The four on the grid, in order. A place the person has chosen by hand keeps what they put there;
-     * the others are the switches they turned on most lately, most recent first. With nothing turned on
-     * yet (a new install) it is the switches that are on now, and after those the rest of the list.
-     */
-    static String[] chosen(Context context) {
-        SharedPreferences prefs = prefs(context);
-        List<String> manual = list(prefs.getString(KEY_PINS, ""));
-        List<String> recent = list(prefs.getString(KEY_RECENT, ""));
-        List<String> order = new ArrayList<>();
-        for (String id : recent) if (find(id) != null && !order.contains(id)) order.add(id);
-        if (order.size() < PLACES) {
-            for (Pin pin : pins()) if (!order.contains(pin.id) && pin.get.get()) order.add(pin.id);
-            for (Pin pin : pins()) if (!order.contains(pin.id)) order.add(pin.id);
-        }
-        String[] out = new String[PLACES];
-        List<String> used = new ArrayList<>();
-        for (int i = 0; i < PLACES; i++) {
-            String id = i < manual.size() ? manual.get(i) : "";
-            if (id.length() > 0 && find(id) != null && !used.contains(id)) { out[i] = id; used.add(id); }
-        }
-        int next = 0;
-        for (int i = 0; i < PLACES; i++) {
-            if (out[i] != null) continue;
-            while (next < order.size() && used.contains(order.get(next))) next++;
-            out[i] = next < order.size() ? order.get(next) : pins().get(0).id;
-            used.add(out[i]);
-        }
-        return out;
-    }
-
-    static Pin find(String id) {
-        for (Pin pin : pins()) if (pin.id.equals(id)) return pin;
-        return null;
-    }
-
-    /** A switch was turned on, in a section or on the grid: it is the latest. */
-    static void turnedOn(Context context, String title) {
-        Pin pin = null;
-        for (Pin one : pins()) if (one.title.equals(title)) { pin = one; break; }
-        if (pin == null) return;
-        SharedPreferences prefs = prefs(context);
-        List<String> recent = list(prefs.getString(KEY_RECENT, ""));
-        recent.remove(pin.id);
-        recent.add(0, pin.id);
-        while (recent.size() > KEEP) recent.remove(recent.size() - 1);
-        prefs.edit().putString(KEY_RECENT, TextUtils.join(",", recent)).apply();
-    }
-
-    /** Puts this switch in one place of the grid by hand; it keeps the place, and leaves any other it was on. */
-    static void pin(Context context, int place, String id) {
-        SharedPreferences prefs = prefs(context);
-        List<String> manual = list(prefs.getString(KEY_PINS, ""));
-        while (manual.size() < PLACES) manual.add("");
-        for (int i = 0; i < manual.size(); i++) if (manual.get(i).equals(id)) manual.set(i, "");
-        manual.set(place, id);
-        prefs.edit().putString(KEY_PINS, TextUtils.join(",", manual)).apply();
-    }
-
-    /** Back to the switches turned on most lately. */
-    static void reset(Context context) {
-        prefs(context).edit().remove(KEY_PINS).apply();
-    }
-
     // ------------------------------------------------------------------ the bar
 
-    /** The two round buttons: back on the left, the menu on the right, 48dp, on the container colour. */
-    static View bar(Context context, ProfileM3.Roles r, Runnable back, Runnable menu) {
-        return bar(context, r, back, new Dots(r.ink), Local.of("Ещё"), menu);
-    }
-
-    /** The same bar with another button on the right. */
+    /** Two round buttons: back on the left and a shortcut on the right. */
     static View bar(Context context, ProfileM3.Roles r, Runnable back, Drawable glyph, String description, Runnable right) {
         float unit = context.getResources().getDisplayMetrics().density;
         LinearLayout bar = new LinearLayout(context);
@@ -193,194 +50,6 @@ final class SettingsHome {
         end.setOnClickListener(v -> right.run());
         bar.addView(end);
         return bar;
-    }
-
-    /** Three dots one over another. */
-    private static final class Dots extends Drawable {
-        private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
-        Dots(int colour) { paint.setColor(colour); }
-        @Override public void draw(Canvas canvas) {
-            float w = getBounds().width(), h = getBounds().height(), r = Math.min(w, h) * 0.085f;
-            float x = getBounds().exactCenterX(), y = getBounds().exactCenterY(), step = Math.min(w, h) * 0.30f;
-            canvas.drawCircle(x, y - step, r, paint);
-            canvas.drawCircle(x, y, r, paint);
-            canvas.drawCircle(x, y + step, r, paint);
-        }
-        @Override public void setAlpha(int alpha) { paint.setAlpha(alpha); }
-        @Override public void setColorFilter(ColorFilter filter) { paint.setColorFilter(filter); }
-        @Override public int getOpacity() { return PixelFormat.TRANSLUCENT; }
-    }
-
-    // ------------------------------------------------------------------ the quick switches
-
-    /** What the grid asks of the activity. */
-    interface Host {
-        void changed();
-        void choose(int place);
-    }
-
-    static View quick(final Context context, final ProfileM3.Roles r, final Host host) {
-        float unit = context.getResources().getDisplayMetrics().density;
-        LinearLayout grid = new LinearLayout(context);
-        grid.setOrientation(LinearLayout.VERTICAL);
-        String[] ids = chosen(context);
-        for (int row = 0; row < 2; row++) {
-            LinearLayout line = new LinearLayout(context);
-            line.setOrientation(LinearLayout.HORIZONTAL);
-            for (int column = 0; column < 2; column++) {
-                final int place = row * 2 + column;
-                Pin pin = find(ids[place]);
-                if (pin == null) continue;
-                LinearLayout.LayoutParams at = new LinearLayout.LayoutParams(0, Math.round(112f * unit), 1f);
-                if (column == 0) at.rightMargin = Math.round(4f * unit); else at.leftMargin = Math.round(4f * unit);
-                line.addView(new Tile(context, pin, r, host, place), at);
-            }
-            LinearLayout.LayoutParams at = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
-                    ViewGroup.LayoutParams.WRAP_CONTENT);
-            if (row == 1) at.topMargin = Math.round(8f * unit);
-            grid.addView(line, at);
-        }
-        LinearLayout.LayoutParams size = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT);
-        size.setMargins(Math.round(16f * unit), Math.round(8f * unit), Math.round(16f * unit), 0);
-        grid.setLayoutParams(size);
-        return grid;
-    }
-
-    /** One tile: the icon and the switch above, the name below. The colours change over 200 ms. */
-    private static final class Tile extends LinearLayout {
-        private final Pin pin;
-        private final ProfileM3.Roles r;
-        private final GradientDrawable back = new GradientDrawable();
-        private final ImageView icon;
-        private final TextView name;
-        private final Switch toggle;
-        private final int onBack, onInk, offBack, offInk;
-        private boolean on;
-        private float shown;
-        private ValueAnimator animator;
-
-        Tile(final Context context, final Pin pin, final ProfileM3.Roles r, final Host host, final int place) {
-            super(context);
-            this.pin = pin;
-            this.r = r;
-            float unit = context.getResources().getDisplayMetrics().density;
-            onBack = card(r.primary);
-            onInk = readableOn(onBack);
-            offBack = r.high;
-            offInk = r.ink;
-            setOrientation(VERTICAL);
-            int pad = Math.round(16f * unit);
-            setPadding(pad, pad, pad, pad);
-            back.setCornerRadius(28f * unit);
-            setBackground(back);
-            setClickable(true);
-            setContentDescription(pin.title);
-
-            LinearLayout top = new LinearLayout(context);
-            top.setOrientation(HORIZONTAL);
-            top.setGravity(Gravity.CENTER_VERTICAL);
-            icon = new ImageView(context);
-            Drawable glyph = SettingsGlyph.make(pin.icon, offInk);
-            if (glyph != null) icon.setImageDrawable(glyph);
-            top.addView(icon, new LinearLayout.LayoutParams(Math.round(28f * unit), Math.round(28f * unit)));
-            top.addView(new View(context), new LinearLayout.LayoutParams(0, 1, 1f));
-            toggle = new Switch(context, unit);
-            top.addView(toggle, new LinearLayout.LayoutParams(Math.round(52f * unit), Math.round(32f * unit)));
-            addView(top, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-            addView(new View(context), new LinearLayout.LayoutParams(1, 0, 1f));
-
-            name = new TextView(context);
-            name.setText(pin.title);
-            name.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f);
-            name.setMaxLines(2);
-            name.setEllipsize(TextUtils.TruncateAt.END);
-            Fonts.apply(name);
-            name.setTypeface(Typeface.create(name.getTypeface(), 700, false));
-            addView(name, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-
-            on = pin.get.get();
-            shown = on ? 1f : 0f;
-            paint(shown);
-
-            setOnClickListener(v -> {
-                on = !on;
-                pin.put.put(on);
-                if (on) turnedOn(context, pin.title);
-                host.changed();
-                glide(on ? 1f : 0f);
-            });
-            setOnLongClickListener(v -> { host.choose(place); return true; });
-            Motion.touch(this);
-        }
-
-        private void glide(final float to) {
-            if (animator != null) animator.cancel();
-            if (!Motion.enabled(getContext())) { shown = to; paint(to); return; }
-            animator = ValueAnimator.ofFloat(shown, to);
-            animator.setDuration(200L);
-            animator.addUpdateListener(a -> { shown = (float) a.getAnimatedValue(); paint(shown); });
-            animator.start();
-        }
-
-        private void paint(float t) {
-            ArgbEvaluator blend = new ArgbEvaluator();
-            back.setColor((Integer) blend.evaluate(t, offBack, onBack));
-            int ink = (Integer) blend.evaluate(t, offInk, onInk);
-            name.setTextColor(ink);
-            Drawable glyph = icon.getDrawable();
-            if (glyph != null) glyph.setColorFilter(ink, android.graphics.PorterDuff.Mode.SRC_IN);
-            toggle.set(t, (Integer) blend.evaluate(t, offInk, onInk), (Integer) blend.evaluate(t, r.outline, onBack), onBack);
-            icon.invalidate();
-        }
-    }
-
-    /** The switch of the design: a white track and a dot of the card's colour when on, an outlined track when off. */
-    private static final class Switch extends View {
-        private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
-        private final float unit;
-        private float t;
-        private int track, outline, thumbOn, thumbOff;
-
-        Switch(Context context, float unit) {
-            super(context);
-            this.unit = unit;
-            setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
-        }
-
-        /** Where it is (0 off, 1 on), the track when on, the outline and thumb when off, the thumb when on. */
-        void set(float t, int trackOn, int outlineOff, int thumb) {
-            this.t = t;
-            this.track = trackOn;
-            this.outline = outlineOff;
-            this.thumbOn = thumb;
-            invalidate();
-        }
-
-        @Override protected void onDraw(Canvas canvas) {
-            float w = getWidth(), h = getHeight();
-            // the track: filled when on, a line round it when off
-            paint.setStyle(Paint.Style.FILL);
-            paint.setColor(blend(0x00000000 | (track & 0xFFFFFF), track, t));
-            paint.setAlpha(Math.round(255 * t));
-            canvas.drawRoundRect(0, 0, w, h, h / 2, h / 2, paint);
-            paint.setStyle(Paint.Style.STROKE);
-            paint.setStrokeWidth(2f * unit);
-            paint.setColor(outline);
-            paint.setAlpha(Math.round(255 * (1f - t)));
-            canvas.drawRoundRect(unit, unit, w - unit, h - unit, h / 2 - unit, h / 2 - unit, paint);
-            // the thumb: 16dp when off, 24dp when on
-            float radius = (8f + 4f * t) * unit;
-            float x = (14f + (36f - 14f) * t) * unit;
-            paint.setStyle(Paint.Style.FILL);
-            paint.setColor(blend(outline | 0xFF000000, thumbOn | 0xFF000000, t));
-            paint.setAlpha(255);
-            canvas.drawCircle(x, h / 2, radius, paint);
-        }
-
-        private static int blend(int a, int b, float t) {
-            return (Integer) new ArgbEvaluator().evaluate(t, a, b);
-        }
     }
 
     /** The arrow in a disc: 36dp, on the page's colour. */
@@ -429,6 +98,7 @@ final class SettingsHome {
         label.setPadding(Math.round(28f * unit), Math.round(22f * unit), Math.round(28f * unit), Math.round(8f * unit));
         block.addView(label);
 
+        boolean circles = SettingsIconStyle.enabled();
         int[][] pairs = {{containerOf(r, 0), onOf(r, 0)}, {containerOf(r, 1), onOf(r, 1)}, {containerOf(r, 2), onOf(r, 2)}};
         LinearLayout group = new LinearLayout(context);
         group.setOrientation(LinearLayout.VERTICAL);
@@ -450,10 +120,16 @@ final class SettingsHome {
             row.setClickable(true);
             row.setContentDescription(section.title + ". " + section.note);
 
-            int[] pair = pairs[i % 3];
-            double[] shape = SHAPES[i % SHAPES.length];
+            int[] pair = circles ? SettingsIconStyle.colors(section.icon) : pairs[i % 3];
             FrameLayout box = new FrameLayout(context);
-            box.setBackground(new Blob(shape, pair[0]));
+            if (circles) {
+                GradientDrawable background = new GradientDrawable();
+                background.setShape(GradientDrawable.OVAL);
+                background.setColor(pair[0]);
+                box.setBackground(background);
+            } else {
+                box.setBackground(new Blob(SHAPES[i % SHAPES.length], pair[0]));
+            }
             ImageView glyph = new ImageView(context);
             Drawable drawing = SettingsGlyph.make(section.icon, pair[1]);
             if (drawing != null) glyph.setImageDrawable(drawing);

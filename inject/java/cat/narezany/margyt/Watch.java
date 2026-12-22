@@ -34,6 +34,7 @@ public final class Watch implements Application.ActivityLifecycleCallbacks {
         here = new java.lang.ref.WeakReference<Activity>(activity);
         FlagGuard.shown();
         Presence.resumed();
+        WinterEvent.resume(activity);
         try {
             Rate.apply(activity);
         } catch (Throwable ignored) {
@@ -52,12 +53,10 @@ public final class Watch implements Application.ActivityLifecycleCallbacks {
             TabBadges.attach(activity);
             NavBar.attach(activity);
             Md3.attach(activity);
-            DepFloat.attach(activity);
             ChatFolders.attach(activity);
             InboxClean.attach(activity);
             ChatM3.attach(activity);
         }
-        Screamer.attach(activity);
         ViewEditor.attach(activity);
         MD3Progress.attach(activity);
         CommentVotes.attach(activity);
@@ -68,6 +67,7 @@ public final class Watch implements Application.ActivityLifecycleCallbacks {
     public void onActivityPaused(Activity activity) {
         Ghost.paused(activity);
         Presence.paused();
+        WinterEvent.pause();
         if (here.get() == activity) {
             here = new java.lang.ref.WeakReference<Activity>(null);
         }

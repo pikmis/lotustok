@@ -49,7 +49,7 @@ import zipfile
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 
-import dep
+import announcement
 import guard
 import panel
 import patcher
@@ -294,7 +294,6 @@ def prepare():
     for row in FRAMES:
         db.execute("INSERT OR IGNORE INTO frame (id, image, scale, dy, badge, place, title, title_ru, title_uk,"
                    " text, text_ru, text_uk) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)", row)
-    dep.prepare(db)
     db.commit()
     db.close()
     take_in_admin()
@@ -1044,24 +1043,6 @@ def crashes(limit=60):
             for r in rows]
 
 
-#: one turn at a time, whoever it is for: two requests that both read a
-#: balance before either wrote it would both be staking the same coins
-DEP_TURN = threading.Lock()
-
-
-def dep_play(body, ip):
-    """A turn at the Dep Calculator, for an account that has proved itself."""
-    db = connect()
-    try:
-        uid = vouched(db, body)
-        if not uid:
-            return 403, {"error": "prove"}
-        with DEP_TURN:
-            return dep.play(db, uid, body)
-    finally:
-        db.close()
-
-
 def free(body, ip):
     """The badge anybody running the mod before the day gets, and nothing else.
 
@@ -1394,7 +1375,9 @@ class Handler(BaseHTTPRequestHandler):
         self.send_response(code)
         self.send_header("Content-Type", kind)
         self.send_header("Content-Length", str(len(data)))
-        if code == 200 and raw is None:
+        if urlparse(self.path).path == "/winter":
+            self.send_header("Cache-Control", "private, no-store")
+        elif code == 200 and raw is None:
             tag = '"%s"' % hashlib.sha256(data).hexdigest()[:32]
             self.send_header("ETag", tag)
             self.send_header("Cache-Control", "public, max-age=30")
@@ -1439,6 +1422,27 @@ class Handler(BaseHTTPRequestHandler):
         raw = self.rfile.read(length)
         return {k: v[0] for k, v in parse_qs(raw.decode("utf-8", "replace")).items()}
 
+    def announcement(self, edit=False):
+        db = connect()
+        try:
+            if not edit:
+                data = announcement.load(db)
+                self.answer(200, data if data.get("enabled") else {"enabled": False})
+                return
+            message = ""
+            if self.command == "POST":
+                try:
+                    announcement.save(db, self.form())
+                except ValueError as error:
+                    message = str(error)
+                else:
+                    self.go("/admin/announcement")
+                    return
+            self.html(announcement.editor(panel.page, announcement.load(db), message,
+                                          shell=getattr(panel, "shell", None)))
+        finally:
+            db.close()
+
     def panel_get(self, path, query):
         if not self.signed_in():
             self.html(panel.sign_in_page())
@@ -1458,8 +1462,14 @@ class Handler(BaseHTTPRequestHandler):
                            "SELECT uid, colours, changed FROM gradient"
                            " ORDER BY changed DESC")]
             db.close()
-            self.html(panel.main_page(badges, plugins()["plugins"], colours,
-                                      query.get("said", [""])[0], crashes(), people(), frames_for_panel()))
+            body = panel.main_page(badges, plugins()["plugins"], colours,
+                                   query.get("said", [""])[0], crashes(), people(), frames_for_panel())
+            link = '<p><a class="button" href="/admin/announcement">Карточка объявления</a></p>'
+            self.html(body.replace(b"<main>", b"<main>" + link.encode("utf-8"), 1))
+            return
+
+        if path == "/admin/announcement":
+            self.announcement(edit=True)
             return
 
         if path == "/admin/badge":
@@ -1519,6 +1529,10 @@ class Handler(BaseHTTPRequestHandler):
 
         if not self.signed_in():
             self.html(panel.sign_in_page())
+            return
+
+        if path == "/admin/announcement":
+            self.announcement(edit=True)
             return
 
         if path == "/admin/password":
@@ -1738,6 +1752,9 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         parts = urlparse(self.path)
         path = parts.path
+        if path == "/announcement":
+            self.announcement()
+            return
         if path.startswith("/admin"):
             self.panel_get(path, parse_qs(parts.query))
             return
@@ -1852,7 +1869,10 @@ class Handler(BaseHTTPRequestHandler):
             return
 
         ip = self.who()
-        if path == "/claim":
+        if path == "/winter":
+            import winter
+            code, out = winter.handle(connect, vouched, body)
+        elif path == "/claim":
             code, out = claim(body.get("uid", ""), ip)
         elif path == "/prove":
             code, out = prove(body, ip)
@@ -1866,8 +1886,6 @@ class Handler(BaseHTTPRequestHandler):
             code, out = profile(body, ip)
         elif path == "/old":
             code, out = free(body, ip)
-        elif path == "/dep":
-            code, out = dep_play(body, ip)
         elif path == "/gradient":
             code, out = gradient(body, ip)
         elif path == "/crash":
@@ -1885,6 +1903,12 @@ class Handler(BaseHTTPRequestHandler):
 
 def main():
     prepare()
+    import winter
+    db = connect()
+    try:
+        winter.prepare(db)
+    finally:
+        db.close()
     server = ThreadingHTTPServer(("127.0.0.1", 8080), Handler)
     server.serve_forever()
 

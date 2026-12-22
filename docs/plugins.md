@@ -1,4 +1,6 @@
-# MargyT plugins
+# LotusTok plugins
+
+LotusTok uses the MargyT plugin API. The package names and manifest identifiers below remain compatible with upstream.
 
 A plugin is code that runs inside TikTok, in the same process the app does,
 loaded by the mod when the app starts.
@@ -154,7 +156,7 @@ examples/hello/
 
 ## Installing one
 
-**Settings and privacy → MargyT → Plugins → Install a plugin**, and pick the
+**Settings and privacy → LotusTok → Plugins → Install a plugin**, and pick the
 `.mtp`. It is unpacked into the app's own files, so no storage permission is
 involved and the picker is the only way in.
 

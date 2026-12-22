@@ -11,12 +11,18 @@ final class DownloadIsland {
     boolean expanded(){return expanded;}
     private int dp(int n){return Math.round(n*owner.getResources().getDisplayMetrics().density);}
     void toggle(){if(disposed)return;if(expanded){collapse(null);return;}if(motion!=null)motion.cancel();
+        Window window = dialog.getWindow();
+        if (window == null) return;
+        window.clearFlags(WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE);
         expanded=true;if(list!=null){animate(true,null);surface.removeCallbacks(refresh);surface.postDelayed(refresh,250L);return;}compactHeight=Math.max(dp(56),surface.getHeight());keys=null;rows=new LinearLayout(owner);rows.setClickable(true);rows.setOrientation(LinearLayout.VERTICAL);
         list=new ScrollView(owner);list.setFillViewport(false);list.addView(rows);list.setAlpha(0f);
         LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,dp(220));p.topMargin=dp(12);surface.addView(list,p);
         update();animate(true,null);surface.removeCallbacks(refresh);surface.postDelayed(refresh,250L);
     }
-    void collapse(Runnable after){if(!expanded){if(after!=null)after.run();return;}expanded=false;surface.removeCallbacks(refresh);animate(false,after);}
+    void collapse(Runnable after){if(!expanded){if(after!=null)after.run();return;}expanded=false;surface.removeCallbacks(refresh);
+        Window window = dialog.getWindow();
+        if (window != null) window.addFlags(WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE);
+        animate(false,after);}
     private void animate(boolean opening,Runnable after){
         if(motion!=null){motion.cancel();motion=null;}
         Window window=dialog.getWindow();if(window==null)return;

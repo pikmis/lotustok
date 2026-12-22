@@ -112,40 +112,100 @@ final class ProfileM3 {
 
     /** Material 3's roles, for the page a view lies on. */
     static final class Roles {
-        int ground, ink, primary, onPrimary, container, high, secondary, onSecondary, variant, outline;
-        int tertiaryContainer, error, primaryContainer;
+        int ground, ink, primary, onPrimary, container, high, surfaceHighest, secondary, onSecondary, variant, outline, outlineVariant;
+        int secondaryLight, onSecondaryLight, tertiaryLight, onTertiaryLight;
+        int tertiaryContainer, onTertiaryContainer, error, primaryContainer, onPrimaryContainer;
         boolean dark;
+    }
+
+    static void clearRolesCache() {
+        ROLES_CACHE.clear();
     }
 
     static Roles roles(View view) {
         return rolesFor(Md3.behind(view) | 0xFF000000);
     }
 
-    /** The same roles for a page of this colour. */
+    /** Keeps a foreground colour untouched if it already reads well, otherwise shifts toward high-contrast ink. */
+    private static int ensureContrast(int fg, int bg, float minRatio) {
+        int solidBg = bg | 0xFF000000;
+        int solidFg = fg | 0xFF000000;
+        if (NavBar.contrast(solidFg, solidBg) >= minRatio) return solidFg;
+        int target = NavBar.contrast(0xFFFFFFFF, solidBg) >= NavBar.contrast(0xFF161823, solidBg)
+                ? 0xFFFFFFFF : 0xFF161823;
+        int adjusted = NavBar.readable(solidFg, solidBg, target, minRatio);
+        return NavBar.contrast(adjusted, solidBg) >= minRatio ? adjusted : target;
+    }
+
+    /** The same roles for a page of this colour, backed by Android's Monet engine when active. */
     static Roles rolesFor(int ground) {
-        long key = ((long) ground << 32) | (Accent.colour() & 0xFFFFFFFFL);
+        ground |= 0xFF000000;
+        boolean monetOn = Monet.available();
+        boolean themeMat = Themes.isEnabled() && Themes.isMaterial();
+        int flags = (monetOn ? 1 : 0) | (themeMat ? 2 : 0);
+        long key = ((long) (ground ^ (flags * 0x9E3779B9)) << 32) | (Accent.colour() & 0xFFFFFFFFL);
         Roles cached = ROLES_CACHE.get(key);
         if (cached != null) return cached;
         Roles r = new Roles();
-        r.ground = ground | 0xFF000000;
-        r.ink = Md3.ink(r.ground);
+        r.ground = ground;
         r.dark = NavBar.bright(r.ground) < 0.5f;
-        r.primary = Accent.colour() | 0xFF000000;
-        r.onPrimary = NavBar.contrast(0xFFFFFFFF, r.primary) >= NavBar.contrast(0xFF161823, r.primary)
-                ? 0xFFFFFFFF : 0xFF161823;
+
+        Monet.Scheme m = monetOn ? Monet.scheme(r.dark) : null;
+        if (m != null) {
+            if (themeMat) {
+                r.ground = r.dark ? m.surface : m.surfaceLow;
+            }
+            r.container = r.dark ? m.surfaceContainer : m.surfaceLowest;
+            r.high = m.surfaceHigh;
+            r.surfaceHighest = m.surfaceHighest;
+            r.ink = ensureContrast(m.onSurface, r.ground, 4.5f);
+            r.primary = m.primary;
+            r.onPrimary = ensureContrast(m.onPrimary, r.primary, 4.5f);
+            r.primaryContainer = m.primaryContainer;
+            r.onPrimaryContainer = ensureContrast(m.onPrimaryContainer, r.primaryContainer, 4.5f);
+            r.secondaryLight = m.secondaryLight;
+            r.onSecondaryLight = ensureContrast(m.onSecondaryLight, r.secondaryLight, 4.5f);
+            r.secondary = m.secondaryContainer;
+            r.onSecondary = ensureContrast(m.onSecondaryContainer, r.secondary, 4.5f);
+            r.tertiaryLight = m.tertiaryLight;
+            r.onTertiaryLight = ensureContrast(m.onTertiaryLight, r.tertiaryLight, 4.5f);
+            r.tertiaryContainer = m.tertiaryContainer;
+            r.onTertiaryContainer = ensureContrast(m.onTertiaryContainer, r.tertiaryContainer, 4.5f);
+            r.variant = ensureContrast(ensureContrast(m.onSurfaceVariant, r.ground, 4.5f), r.high, 3.5f);
+            r.outline = m.outline;
+            r.outlineVariant = m.outlineVariant;
+            r.error = m.error;
+            ROLES_CACHE.put(key, r);
+            return r;
+        }
+
+        r.ink = ensureContrast(Md3.ink(r.ground), r.ground, 4.5f);
+        int rawAccent = Accent.colour() | 0xFF000000;
+        r.primary = r.dark ? NavBar.mix(rawAccent, 0xFFFFFFFF, 0.34f) : NavBar.mix(rawAccent, 0xFF000000, 0.16f);
+        r.onPrimary = ensureContrast(
+                NavBar.contrast(0xFFFFFFFF, r.primary) >= NavBar.contrast(0xFF161823, r.primary)
+                        ? 0xFFFFFFFF : NavBar.mix(rawAccent, 0xFF000000, 0.72f),
+                r.primary, 4.5f);
         r.container = NavBar.mix(r.ground, r.ink, r.dark ? 0.055f : 0.045f);
         r.high = NavBar.mix(r.ground, r.ink, r.dark ? 0.10f : 0.07f);
-        r.secondary = NavBar.mix(r.ground, r.primary, r.dark ? 0.30f : 0.17f);
-        r.primaryContainer = NavBar.mix(r.ground, r.primary, r.dark ? 0.38f : 0.26f);
-        r.onSecondary = NavBar.readable(NavBar.mix(r.ink, r.primary, 0.20f), r.secondary, r.ink, 4.5f);
-        r.variant = NavBar.readable(NavBar.mix(r.ground, r.ink, r.dark ? 0.72f : 0.74f), r.ground, r.ink, 4.5f);
-        r.outline = NavBar.mix(r.ground, r.ink, r.dark ? 0.26f : 0.20f);
-        // the tertiary of the accent: its hue turned a fifth of the way round the wheel, as Material 3 derives it
+        r.surfaceHighest = NavBar.mix(r.ground, r.ink, r.dark ? 0.16f : 0.11f);
+        r.secondary = NavBar.mix(r.ground, rawAccent, r.dark ? 0.30f : 0.17f);
+        r.primaryContainer = NavBar.mix(r.ground, rawAccent, r.dark ? 0.34f : 0.22f);
+        r.onPrimaryContainer = ensureContrast(NavBar.mix(r.ink, rawAccent, 0.18f), r.primaryContainer, 4.5f);
+        r.onSecondary = ensureContrast(NavBar.mix(r.ink, rawAccent, 0.20f), r.secondary, 4.5f);
+        r.variant = ensureContrast(ensureContrast(NavBar.mix(r.ground, r.ink, r.dark ? 0.72f : 0.74f), r.ground, 4.5f), r.high, 3.5f);
+        r.outline = NavBar.mix(r.ground, r.ink, r.dark ? 0.48f : 0.42f);
+        r.outlineVariant = NavBar.mix(r.ground, r.ink, r.dark ? 0.22f : 0.18f);
         float[] hsv = new float[3];
-        android.graphics.Color.colorToHSV(r.primary, hsv);
+        android.graphics.Color.colorToHSV(rawAccent, hsv);
         hsv[0] = (hsv[0] + 60f) % 360f;
         int tertiary = android.graphics.Color.HSVToColor(hsv) | 0xFF000000;
+        r.secondaryLight = NavBar.mix(rawAccent, 0xFFFFFFFF, 0.44f);
+        r.onSecondaryLight = ensureContrast(NavBar.mix(rawAccent, 0xFF000000, 0.72f), r.secondaryLight, 4.5f);
+        r.tertiaryLight = NavBar.mix(tertiary, 0xFFFFFFFF, 0.42f);
+        r.onTertiaryLight = ensureContrast(NavBar.mix(tertiary, 0xFF000000, 0.72f), r.tertiaryLight, 4.5f);
         r.tertiaryContainer = NavBar.mix(r.ground, tertiary, r.dark ? 0.32f : 0.24f);
+        r.onTertiaryContainer = ensureContrast(NavBar.mix(r.ink, tertiary, 0.18f), r.tertiaryContainer, 4.5f);
         r.error = r.dark ? 0xFFF2B8B5 : 0xFFB3261E;
         ROLES_CACHE.put(key, r);
         return r;

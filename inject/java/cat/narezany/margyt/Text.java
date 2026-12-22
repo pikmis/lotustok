@@ -349,16 +349,14 @@ final class Text {
     static final String LOADING_SHAPES = pick(
             "Загрузка фигурами", "Завантаження фігурами", "Shapes while loading");
 
-    static final String LOADING_NOTE = pick(
-            "Вместо двух кружков TikTok крутятся фигуры Material 3 в цвете акцента.",
-            "Замість двох кружечків TikTok крутяться фігури Material 3 у кольорі акценту.",
-            "Material 3 shapes in the accent colour, in place of TikTok's two circles.");
-
     static final String ROUND_CARDS = pick(
             "Скруглённые карточки видео", "Заокруглені картки відео", "Rounded video cards");
 
+    static final String BLOCK_TELEMETRY = pick("Блокировка телеметрии", "Блокування телеметрії", "Block telemetry");
+    static final String TELEMETRY_NOTE = pick("Блокирует события аналитики TikTok и отчёты о производительности.", "Блокує події аналітики TikTok та звіти про продуктивність.", "Blocks TikTok analytics events and performance reports.");
+    static final String NATIVE_SETTINGS_M3 = pick("Настройки TikTok в стиле Material 3", "Налаштування TikTok у стилі Material 3", "Material 3 TikTok settings");
     static final String THEME_MATERIAL = pick(
-            "Цвета своего телефона", "Кольори свого телефона", "Your phone's own colours");
+            "Цвета телефона (Monet)", "Кольори телефона (Monet)", "Phone colours (Monet)");
 
     static final String THEME_OLD = pick(
             "Нужен Android 12 или новее: раньше у телефона нет своей палитры.",
@@ -735,8 +733,6 @@ final class Text {
 
     static final String MD3_FEED = pick("Лента в стиле Material 3", "Стрічка у стилі Material 3",
             "Material 3 feed");
-    static final String MD3_PROFILE = pick("Профиль в стиле Material 3", "Профіль у стилі Material 3",
-            "Material 3 profile");
     static final String MD3_ICONS = pick("Округлые иконки у кнопок видео", "Округлі іконки біля кнопок відео",
             "Rounded icons on a video's buttons");
     static final String MD3_INBOX = pick("Входящие в стиле Material 3", "Вхідні у стилі Material 3",
@@ -766,86 +762,8 @@ final class Text {
     static final String SHAPE_HEXAGON = pick("Шестиугольник", "Шестикутник", "Hexagon");
     static final String SHAPE_HEART = pick("Сердце", "Серце", "Heart");
 
-    static final String DEP_TITLE = pick("Деп калькулятор мини", "Деп калькулятор міні", "Dep Calculator mini");
-    static final String DEP_HINT = pick("Наберите число и нажмите «ДЕП»", "Наберіть число й натисніть «ДЕП»",
-            "Type a number and press DEP");
-    static final String DEP_SPIN = pick("ДЕП", "ДЕП", "DEP");
-    static final String DEP_BALANCE = pick("Баланс", "Баланс", "Balance");
-    static final String DEP_DEBT = pick("Долг", "Борг", "Debt");
-    static final String DEP_WON = pick("Выигрыш", "Виграш", "Won");
-    static final String DEP_LOST = pick("Проигрыш", "Програш", "Lost");
-    static final String DEP_LOAN = pick("Денег нет. Банк выдал кредит.", "Грошей немає. Банк видав кредит.",
-            "No money left. The bank gave you a loan.");
-    static final String DEP_COIN = pick("ДК", "ДК", "DC");
-    static final String DEP_BORROW = pick("Кредит", "Кредит", "Loan");
-    static final String DEP_REPAY = pick("Погасить", "Погасити", "Repay");
-    static final String DEP_REPAID = pick("Погашено", "Погашено", "Repaid");
-    static final String DEP_NO_DEBT = pick("Гасить нечего или нечем", "Гасити нічого або нічим",
-            "Nothing to repay, or nothing to repay it with");
-    static final String DEP_BROKE = pick("Денег нет. Возьмите кредит.", "Грошей немає. Візьміть кредит.",
-            "No money left. Take a loan.");
-    static final String DEP_PUSH = pick("Ничья, ставка вернулась", "Нічия, ставка повернулася",
-            "A draw, the stake is back");
-    static final String DEP_HIT = pick("Ещё", "Ще", "Hit");
-    static final String DEP_STAND = pick("Хватит", "Досить", "Stand");
-    static final String DEP_YOU = pick("Вы", "Ви", "You");
-    static final String DEP_DEALER = pick("Дилер", "Дилер", "Dealer");
-    static final String DEP_OFFLINE = pick("Сервер не ответил", "Сервер не відповів", "The server did not answer");
-    static final String DEP_PROVE = pick("Сначала подтвердите аккаунт", "Спочатку підтвердьте акаунт",
-            "Prove the account is yours first");
-    static final String DEP_PROVE_SHORT = pick("нужен аккаунт", "потрібен акаунт", "account needed");
-    static final String DEP_PROVE_WHY = pick(
-            "Деп коины и значок считает сервер, поэтому играть может только подтверждённый аккаунт: "
-                    + "так никто не проиграет чужие коины.",
-            "Деп коїни й значок рахує сервер, тому грати може лише підтверджений акаунт: "
-                    + "так ніхто не програє чужі коїни.",
-            "The server counts the dep coins and the badge, so only a proved account can play: "
-                    + "that way nobody can lose somebody else's coins.");
-    static final String DEP_SLOW = pick("Слишком быстро", "Занадто швидко", "Too fast");
-    static final String DEP_OWED_MOST = pick("Больше в долг не дают. Потолок:", "Більше в борг не дають. Стеля:",
-            "No more loans. The ceiling is");
-    static final String DEP_PAY_FIRST = pick("Сначала погасите долг", "Спочатку погасіть борг", "Repay the debt first");
-    static final String DEP_SHORT = pick("Не хватает. Значок стоит", "Не вистачає. Значок коштує",
-            "Not enough. The badge costs");
-    static final String DEP_HAND_OPEN = pick("Сначала доиграйте раздачу в 21", "Спочатку дограйте роздачу в 21",
-            "Finish the hand of twenty-one first");
-    static final String DEP_BUY = pick("Значок «Калькуляторщик»", "Значок «Калькуляторник»", "The Calculator badge");
-    static final String DEP_BOUGHT = pick("Значок «Калькуляторщик» ваш", "Значок «Калькуляторник» ваш",
-            "The Calculator badge is yours");
-    static final String DEP_DAILY = pick("Ежедневные", "Щоденні", "Today's");
-    static final String SCREAMER_SOUND = pick("Звук скримера", "Звук скримера", "Screamer sound");
-    static final String DEP_FLOAT = pick("Слоты поверх ленты", "Слоти поверх стрічки", "Reels over the feed");
-    static final String DEP_NOTE = pick(
-            "Мини-версия Деп калькулятора. Деп коины игровые, их считает сервер. "
-                    + "Каждый день дают ещё, а за очень много можно купить значок.",
-            "Міні-версія Деп калькулятора. Деп коїни ігрові, їх рахує сервер. "
-                    + "Щодня дають ще, а за дуже багато можна купити значок.",
-            "A small Dep Calculator. Dep coins are play money counted by the server. "
-                    + "More arrive each day, and a great many of them buy a badge.");
     static final String CHIP_TEMPORARY = pick("ВРЕМЕННО", "ТИМЧАСОВО", "FOR NOW");
     static final String CHIP_COLLAB = pick("КОЛЛАБ", "КОЛАБ", "COLLAB");
-
-    static final String FUN = pick("Смешнявки", "Смішнявки", "Silly things");
-    static final String FUN_NOTE = pick("Скримеры",
-            "Скримери", "Screamers");
-    static final String FUN_HELP = pick(
-            "Здесь то, что ни для чего не нужно. Скримеры выключены, пока вы сами их не включите.",
-            "Тут те, що ні для чого не потрібне. Скримери вимкнені, доки ви самі їх не ввімкнете.",
-            "Things that are for nothing at all. Screamers stay off until you switch them on yourself.");
-    static final String FUN_DEP = pick("Деп калькулятор", "Деп калькулятор", "Dep Calculator");
-    static final String FUN_SCREAMERS = pick("Скримеры", "Скримери", "Screamers");
-    static final String SCREAMERS_NOTE = pick(
-            "Время от времени на весь экран выскакивает картинка и орёт. "
-                    + "Громко ровно настолько, насколько сейчас включён звук.",
-            "Час від часу на весь екран вискакує картинка й репетує. "
-                    + "Гучно рівно настільки, наскільки зараз увімкнено звук.",
-            "Every so often a picture fills the screen and yells. "
-                    + "As loud as your media volume is, and no louder.");
-    static final String SCREAMER_NOW = pick("Показать сейчас", "Показати зараз", "Show one now");
-    static final String FUN_CAT = pick("Жирный тилкайо", "Жирний тілкайо", "Fat tilcayo");
-
-    static final String DEP_FULL = pick("Полная версия: zenusus.sbs/dep", "Повна версія: zenusus.sbs/dep",
-            "The full thing: zenusus.sbs/dep");
 
     static final String DEV_FLAGS = pick("Флаги TikTok", "Прапорці TikTok", "TikTok flags");
     static final String DEV_FLAGS_NOTE = pick("Все флаги и их значения", "Усі прапорці та їхні значення",
@@ -1334,10 +1252,10 @@ final class Text {
             "значок значки порядок підтвердження акаунт",
             "badge badges order proof account");
 
-    static final String THANKS_CLAUDE = pick(
-            "Написал большую часть того, что в моде есть",
-            "Написав більшу частину того, що в моді є",
-            "Wrote most of what is in the mod");
+    static final String THANKS_FURAMIRA = pick(
+            "За режим призрака и другие функции",
+            "За режим привида та інші функції",
+            "For Ghost Mode and other features");
 
     static final String PROVE_AUTO_GOING = pick(
             "Ставлю код в описание и жду сервер. Около минуты.",

@@ -95,6 +95,17 @@ public static void main(String[] a){
  def test_language_is_initialized_before_new_labels(self):
   source=(ROOT/'inject/java/cat/narezany/margyt/Text.java').read_text(encoding='utf-8')
   sources={
+   'android/content/Context.java':'''package android.content;
+public class Context {
+ public static final int MODE_PRIVATE=0;
+ public Context getSharedPreferences(String key,int mode){return this;}
+ public String getString(String key,String fallback){return fallback;}
+ public Context edit(){return this;}
+ public Context putString(String key,String value){return this;}
+ public Context remove(String key){return this;}
+ public void apply(){}
+}''',
+   'cat/narezany/margyt/Margy.java':'package cat.narezany.margyt;class Margy{static final String PREFS="test";static android.content.Context context(){return null;}}',
    'cat/narezany/margyt/NativeRead.java':(ROOT/'inject/java/cat/narezany/margyt/NativeRead.java').read_text(encoding='utf-8'),
    'kotlin/jvm/functions/Function0.java':'package kotlin.jvm.functions;public interface Function0<R>{R invoke();}',
    'X/NativeAction.java':'package X;public class NativeAction{public String LIZIZ,LIZLLL;public Integer LIZJ;public kotlin.jvm.functions.Function0 LJ;}','cat/narezany/margyt/Text.java':source,

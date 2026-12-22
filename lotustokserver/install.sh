@@ -46,7 +46,7 @@ fi
 echo "==> Packages"
 export DEBIAN_FRONTEND=noninteractive
 apt-get update -y
-apt-get install -y python3 nginx certbot python3-certbot-nginx rsync openssl curl
+apt-get install -y python3 python3-pip nginx certbot python3-certbot-nginx rsync openssl curl
 
 # the service imports cgi, which Python removed in 3.13
 python3 - <<'PY'
@@ -68,6 +68,8 @@ rsync -a \
     --exclude 'plugins/' --exclude '__pycache__' --exclude '*README.md' \
     --exclude 'install.sh' --exclude '*.service' --exclude 'nginx-lotustok.conf' \
     "$SRC/" "$APP/"
+python3 -m pip install --target "$APP/vendor" --upgrade --only-binary=:all: \
+    --no-deps 'Pillow>=10,<13'
 [ -f "$APP/badges.json" ] || cp "$HERE/badges.json" "$APP/badges.json"
 
 cat > /etc/lotustok.env <<EOF

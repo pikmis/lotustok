@@ -13,6 +13,28 @@ STARTER = (".class public Landroidx/activity/ComponentActivity;\n.super LX/1APY;
 
 
 class CrashFixHookTests(unittest.TestCase):
+    def test_only_the_btm_provider_lookup_uses_the_safe_tag_read(self):
+        call = "    invoke-virtual {v2, v1}, Landroid/view/View;->getTag(I)Ljava/lang/Object;\n"
+        patched_call = ("    invoke-static {v2, v1}, " + dexpatch.SAFELY
+                        + "->getTag(Landroid/view/View;I)Ljava/lang/Object;\n")
+        with tempfile.TemporaryDirectory() as room:
+            path = os.path.join(room, "1J5P.smali")
+            def method(name):
+                return (f".method public final {name}()LX/1J5S;\n"
+                        "    .registers 4\n" + call + "    move-result-object v2\n"
+                        "    check-cast v2, LX/1J5S;\n    return-object v2\n.end method\n")
+
+            with open(path, "w", encoding="utf-8") as handle:
+                handle.write(".class public final " + dexpatch.BTM_PROVIDER + "\n"
+                             + method("getProvider") + method("otherLookup"))
+            self.assertEqual(sum(dexpatch.rewrite_anchored(room).values()), 1)
+            with open(path, encoding="utf-8") as handle:
+                patched = handle.read()
+            self.assertIn(method("getProvider").replace(call, patched_call), patched)
+            self.assertIn(method("otherLookup"), patched)
+            self.assertEqual(dexpatch.rewrite_anchored(room), {})
+            self.assertIn(patched_call.strip().rsplit(", ", 1)[1], dexpatch.rewrite_targets())
+
     def test_every_start_is_shown_to_the_mod(self):
         with tempfile.TemporaryDirectory() as room:
             folder = os.path.join(room, "androidx", "activity")
@@ -24,9 +46,9 @@ class CrashFixHookTests(unittest.TestCase):
             with open(path, encoding="utf-8") as handle:
                 patched = handle.read()
             # first thing in both, after what describes the method
-            self.assertIn("    .prologue\n    invoke-static {p1}, " + dexpatch.START_ROUTE + "\n\n"
+            self.assertIn("    .prologue\n    invoke-static/range {p1 .. p1}, " + dexpatch.START_ROUTE + "\n\n"
                           "    invoke-static {p0, p1, p2}, Landroidx/activity/ComponentActivity;->a", patched)
-            self.assertIn("    .prologue\n    invoke-static {p1}, " + dexpatch.START_ROUTE + "\n\n    return-void", patched)
+            self.assertIn("    .prologue\n    invoke-static/range {p1 .. p1}, " + dexpatch.START_ROUTE + "\n\n    return-void", patched)
             self.assertEqual(patched.count(dexpatch.START_ROUTE), 2)
             self.assertIn(".method public other(Landroid/content/Intent;I)V\n    .registers 3\n\n    return-void", patched)
             # a second pass finds it done and says so, rather than doing it again
@@ -35,6 +57,20 @@ class CrashFixHookTests(unittest.TestCase):
                 self.assertEqual(handle.read(), patched)
             self.assertEqual(dexpatch.rewrite_starts(room, b"ComponentActivity; but not here"), {})
             self.assertIn(dexpatch.START_ROUTE, dexpatch.rewrite_targets())
+
+    def test_application_restart_after_login_is_routed(self):
+        with tempfile.TemporaryDirectory() as room:
+            owner = dexpatch.APPLICATION_STARTER
+            path = os.path.join(room, *owner[1:-1].split("/")) + ".smali"
+            os.makedirs(os.path.dirname(path))
+            with open(path, "w", encoding="utf-8") as handle:
+                handle.write(".class public " + owner + "\n"
+                             ".method public startActivity(Landroid/content/Intent;)V\n"
+                             "    .locals 24\n    return-void\n.end method\n")
+            self.assertEqual(dexpatch.rewrite_starts(room), {dexpatch.START_LABEL: 1})
+            with open(path, encoding="utf-8") as handle:
+                self.assertIn(".locals 24\n    invoke-static/range {p1 .. p1}, "
+                              + dexpatch.START_ROUTE, handle.read())
 
     def test_the_missing_string_is_asked_for_through_the_mod(self):
         with tempfile.TemporaryDirectory() as room:
