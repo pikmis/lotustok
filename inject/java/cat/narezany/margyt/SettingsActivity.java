@@ -756,6 +756,11 @@ public class SettingsActivity extends Activity {
             rebuildAfterSwitchAnimation();
         }));
         theme.addView(line());
+        theme.addView(liveToggleRow("view_compact", compactHomeTitle(), compactHome(), on -> {
+            getSharedPreferences(Margy.PREFS, MODE_PRIVATE).edit().putBoolean(COMPACT_HOME, on).apply();
+            rebuildAfterSwitchAnimation();
+        }));
+        theme.addView(line());
         theme.addView(themeColoursHead());
         if (themeColoursOpen) {
             theme.addView(line());
@@ -2424,6 +2429,16 @@ public class SettingsActivity extends Activity {
         return fixed != null ? fixed : (name.hashCode() & 0x7FFFFFFF) % Expressive.KINDS;
     }
 
+    private static final String COMPACT_HOME = "settings_compact_home";
+
+    private boolean compactHome() {
+        return getSharedPreferences(Margy.PREFS, MODE_PRIVATE).getBoolean(COMPACT_HOME, false);
+    }
+
+    private static String compactHomeTitle() {
+        return Local.of("Компактный список разделов");
+    }
+
     private static String roundIconsTitle() {
         return Local.of("Цветные круглые значки");
     }
@@ -3873,6 +3888,7 @@ public class SettingsActivity extends Activity {
         LinearLayout results = card();
         int found = 0;
         found+=searchControl(results,Text.THEME,roundIconsTitle(),SettingsIconStyle.enabled());
+        found+=searchControl(results,Text.THEME,compactHomeTitle(),compactHome());
         found+=searchControl(results,Text.FEED,Text.HIDE_ADS,Feed.isEnabled());
         found+=searchControl(results,Text.FEED,Text.HIDE_LIVE,Feed.hides(Feed.KEY_LIVE));
         found+=searchControl(results,Text.FEED,Text.HIDE_PHOTOS,Feed.hides(Feed.KEY_PHOTOS));
@@ -4064,7 +4080,7 @@ public class SettingsActivity extends Activity {
         }
         LinearLayout home = new LinearLayout(this);
         home.setOrientation(LinearLayout.VERTICAL);
-        home.addView(SettingsHome.sections(this, roles, list));
+        home.addView(SettingsHome.sections(this, roles, list, compactHome()));
         home.addView(SettingsHome.foot(this, roles, () -> open(LOTUS_CHANNEL), () -> {
             if (navigating) return;
             navigating = true;

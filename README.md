@@ -21,7 +21,7 @@ Built on [MargyT](https://git.narez.xyz/narezany/MargyT). This independent proje
 
 | Area | What you can do |
 | --- | --- |
-| Appearance | Use your wallpaper palette on Android 12+, tune navigation, and switch on Material 3 styling for TikTok settings. |
+| Appearance | Use your wallpaper palette on Android 12+, enable **Compact section list** in Theme to hide subtitles on the LotusTok settings home, tune navigation, and switch on Material 3 styling for TikTok settings. |
 | Conversations | Organize chats into folders, show message timestamps, and customize bubbles independently of the settings theme. |
 | Privacy | Control selected TikTok analytics, performance reports, and screenshot listeners. [See the limits](docs/architecture.md#data-and-trust). |
 | Winter tree | Verify your account, complete tasks, play two mini-games, and hang an ornament. Zoom in and tap any decoration to see who placed it. Participation requires an open event on the server. |

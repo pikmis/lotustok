@@ -83,7 +83,7 @@ final class SettingsHome {
             {9, 0.07, 0}, {4, 0.13, Math.PI / 4}, {8, 0.045, 0}, {6, 0.05, 0}, {5, 0.06, -Math.PI / 2}, {12, 0.06, 0}};
 
     /** The label of the list and the list itself, as one block. */
-    static View sections(Context context, ProfileM3.Roles r, List<Section> list) {
+    static View sections(Context context, ProfileM3.Roles r, List<Section> list, boolean compact) {
         float unit = context.getResources().getDisplayMetrics().density;
         LinearLayout block = new LinearLayout(context);
         block.setOrientation(LinearLayout.VERTICAL);
@@ -98,6 +98,10 @@ final class SettingsHome {
         label.setPadding(Math.round(28f * unit), Math.round(22f * unit), Math.round(28f * unit), Math.round(8f * unit));
         block.addView(label);
 
+        int height = Math.round((compact ? 56f : 80f) * unit);
+        int vertical = Math.round((compact ? 8f : 12f) * unit);
+        int iconSize = Math.round((compact ? 40f : 56f) * unit);
+        int glyphSize = Math.round((compact ? 22f : 26f) * unit);
         boolean circles = SettingsIconStyle.enabled();
         int[][] pairs = {{containerOf(r, 0), onOf(r, 0)}, {containerOf(r, 1), onOf(r, 1)}, {containerOf(r, 2), onOf(r, 2)}};
         LinearLayout group = new LinearLayout(context);
@@ -108,8 +112,8 @@ final class SettingsHome {
             LinearLayout row = new LinearLayout(context);
             row.setOrientation(LinearLayout.HORIZONTAL);
             row.setGravity(Gravity.CENTER_VERTICAL);
-            row.setMinimumHeight(Math.round(80f * unit));
-            row.setPadding(Math.round(12f * unit), Math.round(12f * unit), Math.round(16f * unit), Math.round(12f * unit));
+            row.setMinimumHeight(height);
+            row.setPadding(Math.round(12f * unit), vertical, Math.round(16f * unit), vertical);
             GradientDrawable back = new GradientDrawable();
             back.setColor(r.container);
             float big = 28f * unit, small = 8f * unit;
@@ -133,8 +137,8 @@ final class SettingsHome {
             ImageView glyph = new ImageView(context);
             Drawable drawing = SettingsGlyph.make(section.icon, pair[1]);
             if (drawing != null) glyph.setImageDrawable(drawing);
-            box.addView(glyph, new FrameLayout.LayoutParams(Math.round(26f * unit), Math.round(26f * unit), Gravity.CENTER));
-            row.addView(box, new LinearLayout.LayoutParams(Math.round(56f * unit), Math.round(56f * unit)));
+            box.addView(glyph, new FrameLayout.LayoutParams(glyphSize, glyphSize, Gravity.CENTER));
+            row.addView(box, new LinearLayout.LayoutParams(iconSize, iconSize));
 
             LinearLayout words = new LinearLayout(context);
             words.setOrientation(LinearLayout.VERTICAL);
@@ -145,17 +149,19 @@ final class SettingsHome {
             Fonts.apply(title);
             title.setTypeface(Typeface.create(title.getTypeface(), 700, false));
             words.addView(title);
-            TextView note = new TextView(context);
-            note.setText(section.note);
-            note.setTextColor(r.variant);
-            note.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f);
-            note.setSingleLine(true);
-            note.setEllipsize(TextUtils.TruncateAt.END);
-            Fonts.apply(note);
-            LinearLayout.LayoutParams noteAt = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT,
-                    ViewGroup.LayoutParams.WRAP_CONTENT);
-            noteAt.topMargin = Math.round(2f * unit);
-            words.addView(note, noteAt);
+            if (!compact) {
+                TextView note = new TextView(context);
+                note.setText(section.note);
+                note.setTextColor(r.variant);
+                note.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f);
+                note.setSingleLine(true);
+                note.setEllipsize(TextUtils.TruncateAt.END);
+                Fonts.apply(note);
+                LinearLayout.LayoutParams noteAt = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT,
+                        ViewGroup.LayoutParams.WRAP_CONTENT);
+                noteAt.topMargin = Math.round(2f * unit);
+                words.addView(note, noteAt);
+            }
             LinearLayout.LayoutParams wordsAt = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
             wordsAt.leftMargin = Math.round(16f * unit);
             row.addView(words, wordsAt);
